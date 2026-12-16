@@ -7,86 +7,130 @@ import CommoditySearch from '../components/commodities/CommoditySearch';
 import CategoryFilter from '../components/commodities/CategoryFilter';
 import CommodityGrid from '../components/commodities/CommodityGrid';
 import EmptyState from '../components/commodities/EmptyState';
-import { COMMODITIES, COMMODITY_CATEGORIES } from '../data/commodities';
+import { useSiteData } from '../context/SiteDataContext';
 import { usePageTitle } from '../utils/usePageTitle';
 
+const PAGE_SIZE = 6;
+
 export default function Commodities() {
-  usePageTitle('Commodities');
+  const { products, productCategories } = useSiteData();
+
+  usePageTitle(
+    'Our Products',
+    'Browse agricultural products offered by MUKSAFAL Agric & Trading. Search by product name, filter by category, view specifications, and enquire directly.'
+  );
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
-  const filteredCommodities = useMemo(() => {
+  const categoryNames = useMemo(() => {
+    const names = new Set(['All']);
+    productCategories.forEach((cat) => {
+      if (cat?.name) names.add(cat.name);
+    });
+    products.forEach((prod) => {
+      if (prod?.category) names.add(prod.category);
+    });
+    return Array.from(names);
+  }, [productCategories, products]);
+
+  const filteredProducts = useMemo(() => {
     const normalizedQuery = searchQuery.trim().toLowerCase();
 
-    return COMMODITIES.filter((item) => {
+    return products.filter((item) => {
       const matchesCategory =
         selectedCategory === 'All' || item.category === selectedCategory;
+      if (!matchesCategory) return false;
+      if (!normalizedQuery) return true;
 
-      if (!matchesCategory) {
-        return false;
-      }
-
-      if (!normalizedQuery) {
-        return true;
-      }
-
-      const haystack = `${item.name} ${item.category} ${item.shortDescription}`.toLowerCase();
+      const haystack = `${item.name} ${item.category} ${item.shortDescription} ${
+        item.fullDescription || ''
+      }`.toLowerCase();
       return haystack.includes(normalizedQuery);
     });
-  }, [searchQuery, selectedCategory]);
+  }, [products, searchQuery, selectedCategory]);
 
+  const displayedProducts = filteredProducts.slice(0, visibleCount);
+  const hasMore = visibleCount < filteredProducts.length;
   const isFiltered = searchQuery.trim() !== '' || selectedCategory !== 'All';
+  const hasSampleItems = products.some((p) => p.isSample);
+
+  function handleSearchChange(next) {
+    setSearchQuery(next);
+    setVisibleCount(PAGE_SIZE);
+  }
+
+  function handleCategoryChange(next) {
+    setSelectedCategory(next);
+    setVisibleCount(PAGE_SIZE);
+  }
 
   function handleResetFilters() {
     setSearchQuery('');
     setSelectedCategory('All');
+    setVisibleCount(PAGE_SIZE);
   }
 
   return (
     <>
       <PageHeading
-        eyebrow="Commodity Catalogue"
-        title="Agricultural Commodities"
-        intro="Search and filter illustrative sample commodities across grains, cash crops, livestock feed ingredients, and processed agricultural goods."
+        eyebrow="Our Products"
+        title="MUKSAFAL Agricultural Products"
+        intro="Explore agricultural products supplied by MUKSAFAL Agric & Trading. Search, filter by category, view full specifications, or send an enquiry."
       />
 
-      <section className="section" aria-label="Commodity search and catalogue">
+      <section className="section" aria-label="Product search and catalogue">
         <PageContainer>
-          <div className="sample-banner" role="note">
-            <Info size={18} className="sample-banner__icon" aria-hidden="true" />
-            <div>
-              <strong>Illustrative sample catalogue:</strong> The commodities below are
-              local sample entries for frontend demonstration. They do not represent live
-              inventory, confirmed pricing, or guaranteed availability until approved by
-              MUKSAFAL Agric &amp; Trading.
+          {hasSampleItems ? (
+            <div className="sample-banner" role="note">
+              <Info size={18} className="sample-banner__icon" aria-hidden="true" />
+              <div>
+                <strong>Product catalogue note:</strong> Entries marked as illustrative samples
+                can be updated, replaced, or expanded anytime by authorised MUKSAFAL staff via
+                the Administrator Dashboard.
+              </div>
             </div>
-          </div>
+          ) : null}
 
           <div className="catalog-toolbar">
-            <CommoditySearch value={searchQuery} onChange={setSearchQuery} />
+            <CommoditySearch value={searchQuery} onChange={handleSearchChange} />
             <CategoryFilter
-              categories={COMMODITY_CATEGORIES}
+              categories={categoryNames}
               selectedCategory={selectedCategory}
-              onSelect={setSelectedCategory}
+              onSelect={handleCategoryChange}
             />
           </div>
 
           <div className="catalog-meta-bar" aria-live="polite">
             <span>
-              Showing <strong>{filteredCommodities.length}</strong> of{' '}
-              <strong>{COMMODITIES.length}</strong> illustrative sample commodities
+              Showing <strong>{displayedProducts.length}</strong> of{' '}
+              <strong>{filteredProducts.length}</strong> matching products
               {selectedCategory !== 'All' ? ` in ${selectedCategory}` : ''}
             </span>
             {isFiltered ? (
               <Button variant="text" size="small" onClick={handleResetFilters}>
-                Reset filters
+                Clear filters
               </Button>
             ) : null}
           </div>
 
-          {filteredCommodities.length > 0 ? (
-            <CommodityGrid commodities={filteredCommodities} />
+          {displayedProducts.length > 0 ? (
+            <>
+              <CommodityGrid commodities={displayedProducts} />
+              {hasMore ? (
+                <div className="mt-10 flex justify-center">
+                  <Button
+                    variant="outline"
+                    size="large"
+                    onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
+                  >
+                    Load More Products ({filteredProducts.length - displayedProducts.length}{' '}
+                    remaining)
+                  </Button>
+                </div>
+              ) : null}
+            </>
           ) : (
             <EmptyState
               searchQuery={searchQuery}

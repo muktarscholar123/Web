@@ -1,20 +1,29 @@
-import { ArrowRight, Clock, Info, Mail, MapPin, Phone } from 'lucide-react';
+import { ArrowRight, Clock, Info, Mail, MapPin, MessageCircle, Phone } from 'lucide-react';
 import PageContainer from '../components/layout/PageContainer';
 import PageHeading from '../components/common/PageHeading';
 import Button from '../components/common/Button';
 import ContactForm from '../components/forms/ContactForm';
-import { COMPANY_INFO } from '../data/company';
+import { useSiteData } from '../context/SiteDataContext';
 import { usePageTitle } from '../utils/usePageTitle';
+import { buildWhatsAppLink, isConfirmedContactValue } from '../utils/whatsapp';
 
 export default function Contact() {
-  usePageTitle('Contact Us');
+  const { siteContent } = useSiteData();
+  const contact = siteContent.contact || {};
+
+  usePageTitle(
+    'Contact Us',
+    'Contact MUKSAFAL Agric & Trading by phone, email, WhatsApp, or online enquiry form.'
+  );
+
+  const whatsappUrl = buildWhatsAppLink(contact.whatsappNumber, { type: 'general' });
 
   return (
     <>
       <PageHeading
         eyebrow="Contact Us"
-        title="Get in Touch With MUKSAFAL Agric & Trading"
-        intro="View company contact placeholders and test our locally validated general enquiry form."
+        title={`Contact ${siteContent.companyName || 'MUKSAFAL Agric & Trading'}`}
+        intro="Reach our team directly with questions about agricultural products, services, partnerships, or commercial supply."
       />
 
       <section className="section" aria-label="Contact information and general enquiry form">
@@ -23,23 +32,27 @@ export default function Contact() {
 
           <aside className="side-panel" aria-label="Company contact details">
             <div>
-              <span className="section-eyebrow">Contact Details</span>
-              <h2 style={{ fontSize: '1.35rem' }}>Official Information</h2>
-              <p style={{ fontSize: '0.875rem', color: 'var(--color-text-muted)' }}>
-                Verified phone numbers, email addresses, physical office details, and
-                business hours will replace the placeholders below before launch.
+              <span className="section-eyebrow">Company Contact</span>
+              <h2 style={{ fontSize: '1.35rem' }}>{siteContent.companyName}</h2>
+              <p className="text-sm text-brand-muted">
+                Official details below are managed directly by MUKSAFAL staff via Website Content
+                settings.
               </p>
 
-              <ul className="contact-detail-list">
+              <ul className="contact-detail-list mt-4">
                 <li className="contact-detail-item">
                   <span className="contact-detail-item__icon" aria-hidden="true">
                     <Phone size={18} />
                   </span>
                   <div>
                     <span className="contact-detail-item__label">Phone</span>
-                    <span className="contact-detail-item__value">
-                      {COMPANY_INFO.contact.phone}
-                    </span>
+                    {isConfirmedContactValue(contact.phone) ? (
+                      <a href={`tel:${contact.phone}`} className="contact-detail-item__value">
+                        {contact.phone}
+                      </a>
+                    ) : (
+                      <span className="contact-detail-item__value">{contact.phone}</span>
+                    )}
                   </div>
                 </li>
                 <li className="contact-detail-item">
@@ -48,9 +61,13 @@ export default function Contact() {
                   </span>
                   <div>
                     <span className="contact-detail-item__label">Email</span>
-                    <span className="contact-detail-item__value">
-                      {COMPANY_INFO.contact.email}
-                    </span>
+                    {isConfirmedContactValue(contact.email) ? (
+                      <a href={`mailto:${contact.email}`} className="contact-detail-item__value">
+                        {contact.email}
+                      </a>
+                    ) : (
+                      <span className="contact-detail-item__value">{contact.email}</span>
+                    )}
                   </div>
                 </li>
                 <li className="contact-detail-item">
@@ -59,9 +76,7 @@ export default function Contact() {
                   </span>
                   <div>
                     <span className="contact-detail-item__label">Office Address</span>
-                    <span className="contact-detail-item__value">
-                      {COMPANY_INFO.contact.address}
-                    </span>
+                    <span className="contact-detail-item__value">{contact.address}</span>
                   </div>
                 </li>
                 <li className="contact-detail-item">
@@ -70,28 +85,55 @@ export default function Contact() {
                   </span>
                   <div>
                     <span className="contact-detail-item__label">Business Hours</span>
-                    <span className="contact-detail-item__value">
-                      {COMPANY_INFO.contact.businessHours}
-                    </span>
+                    <span className="contact-detail-item__value">{contact.businessHours}</span>
                   </div>
                 </li>
               </ul>
+
+              {whatsappUrl ? (
+                <div className="mt-5">
+                  <a
+                    href={whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn btn--primary btn--medium btn--full"
+                  >
+                    <MessageCircle size={17} aria-hidden="true" />
+                    <span>Chat on WhatsApp</span>
+                  </a>
+                </div>
+              ) : null}
             </div>
 
-            <div className="placeholder-box" role="note">
-              <div className="placeholder-box__title">
-                <Info size={16} aria-hidden="true" />
-                <span>Office Location Map</span>
+            {contact.mapEmbedUrl &&
+            contact.mapEmbedUrl.startsWith('https://www.google.com/maps/embed') ? (
+              <div className="overflow-hidden rounded-xl border border-brand-border">
+                <iframe
+                  title="MUKSAFAL Agric & Trading Office Map"
+                  src={contact.mapEmbedUrl}
+                  width="100%"
+                  height="220"
+                  style={{ border: 0 }}
+                  loading="lazy"
+                  referrerPolicy="no-referrer-when-downgrade"
+                />
               </div>
-              <p style={{ marginBottom: 0 }}>
-                A location map is omitted in this preview until MUKSAFAL Agric &amp; Trading
-                supplies a verified office address.
-              </p>
-            </div>
+            ) : (
+              <div className="placeholder-box" role="note">
+                <div className="placeholder-box__title">
+                  <Info size={16} aria-hidden="true" />
+                  <span>Office Location Map</span>
+                </div>
+                <p style={{ marginBottom: 0 }}>
+                  An interactive map will appear here once MUKSAFAL Agric &amp; Trading adds a
+                  confirmed office address and map embed link in the Administrator Dashboard.
+                </p>
+              </div>
+            )}
 
             <div>
               <Button to="/request-a-quote" variant="secondary" size="medium" fullWidth>
-                Looking for a Commodity Quote?
+                Need a Detailed Quotation?
                 <ArrowRight size={16} aria-hidden="true" />
               </Button>
             </div>

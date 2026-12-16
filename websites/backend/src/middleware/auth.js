@@ -9,26 +9,34 @@ function extractBearerToken(req) {
 }
 
 /**
- * Verifies the Firebase ID token via Firebase Admin SDK.
- * Never trusts client-supplied UIDs or roles.
+ * Verifies a Firebase ID token and enforces authorised MUKSAFAL administrator privileges.
+ * Never trusts client-supplied roles or UIDs.
+ * Requires BOTH custom claim `admin === true` AND an active `administrators/{uid}` Firestore doc.
  */
-export async function verifyToken(req, _res, next) {
+export async function verifyAdminToken(req, _res, next) {
   try {
     const token = extractBearerToken(req);
     if (!token) {
-      throw new AppError(401, 'UNAUTHORIZED', 'Authentication token is required.');
+      throw new AppError(401, 'UNAUTHORIZED', 'Administrator authentication token is required.');
     }
 
     const decoded = await getAuth().verifyIdToken(token, true);
-    req.auth = {
-      uid: decoded.uid,
-      email: decoded.email || '',
-      emailVerified: Boolean(decoded.email_verified),
-      isAdminClaim: decoded.admin === true,
-    };
+    if (decoded.admin !== true) {
+      throw new AppError(403, 'FORBIDDEN', 'Authorised MUKSAFAL administrator privileges are required.');
+    }
 
-    const userSnap = await getDb().collection('users').doc(decoded.uid).get();
-    req.userProfile = userSnap.exists ? { id: userSnap.id, ...userSnap.data() } : null;
+    const adminSnap = await getDb().collection('administrators').doc(decoded.uid).get();
+    if (!adminSnap.exists || adminSnap.data()?.isActive === false) {
+      throw new AppError(403, 'FORBIDDEN', 'Your administrator account is not active.');
+    }
+
+    const adminData = adminSnap.data();
+    req.admin = {
+      uid: decoded.uid,
+      email: decoded.email || adminData.email || '',
+      displayName: adminData.displayName || decoded.name || 'MUKSAFAL Administrator',
+      role: adminData.role || 'admin',
+    };
 
     return next();
   } catch (err) {
@@ -36,67 +44,37 @@ export async function verifyToken(req, _res, next) {
       return next(err);
     }
     if (err?.code === 'auth/id-token-revoked') {
-      return next(new AppError(401, 'TOKEN_REVOKED', 'Your session has been revoked. Please sign in again.'));
+      return next(new AppError(401, 'TOKEN_REVOKED', 'Session revoked. Please sign in again.'));
     }
     if (err?.code === 'auth/id-token-expired') {
-      return next(new AppError(401, 'TOKEN_EXPIRED', 'Your session has expired. Please sign in again.'));
+      return next(new AppError(401, 'TOKEN_EXPIRED', 'Session expired. Please sign in again.'));
     }
-    return next(new AppError(401, 'INVALID_TOKEN', 'Invalid or unverifiable authentication token.'));
+    return next(new AppError(401, 'INVALID_TOKEN', 'Invalid administrator authentication token.'));
   }
 }
 
 /**
- * Optional auth middleware for public endpoints that behave differently when signed in
- * (e.g. owner previewing an inactive listing or authenticated buyer sending an enquiry).
+ * Optional admin token parser for public GET endpoints that return unpublished drafts
+ * only when a verified administrator passes ?includeUnpublished=true.
  */
-export async function optionalAuth(req, res, next) {
+export async function optionalAdminToken(req, res, next) {
   const token = extractBearerToken(req);
   if (!token) {
-    req.auth = null;
-    req.userProfile = null;
+    req.admin = null;
     return next();
   }
-  return verifyToken(req, res, next);
+  return verifyAdminToken(req, res, next);
 }
 
 /**
- * Blocks suspended user accounts from creating listings, reports, or modifying content.
+ * Pure helper exported for unit-testing admin claim + active record verification logic.
  */
-export function requireActiveUser(req, _res, next) {
-  if (!req.auth) {
-    return next(new AppError(401, 'UNAUTHORIZED', 'Authentication is required.'));
+export function assertAdminClaims({ isAdminClaim, adminRecord }) {
+  if (isAdminClaim !== true) {
+    throw new AppError(403, 'FORBIDDEN', 'Authorised MUKSAFAL administrator privileges are required.');
   }
-  if (req.userProfile?.accountStatus === 'suspended') {
-    return next(
-      new AppError(
-        403,
-        'ACCOUNT_SUSPENDED',
-        'Your account is currently suspended and cannot perform this action.'
-      )
-    );
+  if (!adminRecord || adminRecord.isActive === false) {
+    throw new AppError(403, 'FORBIDDEN', 'Your administrator account is not active.');
   }
-  return next();
-}
-
-/**
- * Enforces verified administrator privileges using BOTH Firebase Auth custom claim
- * (`admin === true`) AND Firestore `users/{uid}.role === 'admin'`.
- */
-export function requireAdmin(req, _res, next) {
-  if (!req.auth) {
-    return next(new AppError(401, 'UNAUTHORIZED', 'Authentication is required.'));
-  }
-
-  const hasVerifiedAdmin =
-    req.auth.isAdminClaim === true &&
-    req.userProfile?.role === 'admin' &&
-    req.userProfile?.accountStatus !== 'suspended';
-
-  if (!hasVerifiedAdmin) {
-    return next(
-      new AppError(403, 'FORBIDDEN', 'Verified administrator privileges are required.')
-    );
-  }
-
-  return next();
+  return true;
 }

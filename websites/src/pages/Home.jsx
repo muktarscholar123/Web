@@ -1,56 +1,51 @@
-import { ArrowRight, CheckCircle2, ClipboardCheck, Layers, Scale } from 'lucide-react';
+import { ArrowRight, CheckCircle2, ClipboardCheck, Layers, Scale, ShieldCheck } from 'lucide-react';
 import PageContainer from '../components/layout/PageContainer';
 import Button from '../components/common/Button';
 import HeroSection from '../components/home/HeroSection';
 import ServiceCard from '../components/home/ServiceCard';
 import FeaturedCommodityCard from '../components/home/FeaturedCommodityCard';
 import CallToActionSection from '../components/home/CallToActionSection';
-import { COMPANY_INFO } from '../data/company';
-import { SERVICES } from '../data/services';
-import { COMMODITIES } from '../data/commodities';
+import { useSiteData } from '../context/SiteDataContext';
 import { usePageTitle } from '../utils/usePageTitle';
 
-const CAPABILITY_ICONS = {
-  'sourcing-focus': ClipboardCheck,
-  'bulk-handling': Layers,
-  'clear-communication': Scale,
-  'quality-mindset': CheckCircle2,
-};
+const WHY_ICONS = [ClipboardCheck, Layers, Scale, CheckCircle2];
 
 export default function Home() {
-  usePageTitle('Home');
-  const featuredCommodities = COMMODITIES.filter((item) => item.featured);
+  const { products, services, siteContent } = useSiteData();
+
+  usePageTitle(
+    'Home',
+    'MUKSAFAL Agric & Trading — Official company website showcasing agricultural products, bulk trading, sourcing, logistics, and quality control services.'
+  );
+
+  const featuredProducts = products.filter((item) => item.featured).slice(0, 6);
+  const displayProducts = featuredProducts.length > 0 ? featuredProducts : products.slice(0, 3);
+  const displayServices = services.slice(0, 4);
 
   return (
     <>
       <HeroSection
-        badge="MUKSAFAL Agric & Trading"
-        title="Dependable Agricultural Sourcing and Bulk Commodity Trading"
-        subtitle="Supporting commercial buyers, processors, and trade partners with structured agricultural sourcing, bulk commodity trading, supply coordination, and quality-focused handling."
-        primaryCta={{ label: 'Explore Commodities', to: '/commodities' }}
-        secondaryCta={{ label: 'Request a Quote', to: '/request-a-quote' }}
+        badge={siteContent.companyName || 'MUKSAFAL Agric & Trading'}
+        title={siteContent.heroHeadline}
+        subtitle={siteContent.heroIntro}
+        primaryCta={{ label: 'Explore Our Products', to: '/products' }}
+        secondaryCta={{ label: 'Contact Us', to: '/contact' }}
         imageSrc="/images/hero-agriculture.jpg"
         imageAlt="Sunlit agricultural farmland with thriving green crop rows under golden harvest light"
       />
 
-      {/* Company introduction */}
+      {/* Company Introduction */}
       <section className="section section--white" aria-labelledby="intro-heading">
         <PageContainer className="split-grid">
           <div>
             <span className="section-eyebrow">About MUKSAFAL</span>
             <h2 id="intro-heading">Structured Agricultural Trade Built on Clarity</h2>
-            <p>
-              <strong>MUKSAFAL Agric &amp; Trading</strong> focuses on agricultural sourcing,
-              bulk commodity trading, supply chain coordination, and quality-focused trade
-              operations for commercial buyers and partners.
-            </p>
+            <p>{siteContent.aboutIntro}</p>
             <p className="section-lead" style={{ marginBottom: '1.5rem' }}>
-              Whether you are evaluating raw grains, cash crops, livestock feed ingredients, or
-              processed agricultural goods, our website makes it straightforward to review
-              illustrative commodity categories and prepare a quote enquiry.
+              {siteContent.shortDescription}
             </p>
             <Button to="/about" variant="outline" size="medium">
-              Learn More About Us
+              Read More
               <ArrowRight size={16} aria-hidden="true" />
             </Button>
           </div>
@@ -66,70 +61,70 @@ export default function Home() {
         </PageContainer>
       </section>
 
-      {/* Services overview */}
-      <section className="section" aria-labelledby="services-overview-heading">
+      {/* Featured Products */}
+      <section className="section" aria-labelledby="featured-products-heading">
         <PageContainer>
           <div className="section-header">
-            <span className="section-eyebrow">Our Services</span>
-            <h2 id="services-overview-heading">Core Agricultural Trading Capabilities</h2>
+            <span className="section-eyebrow">Our Products</span>
+            <h2 id="featured-products-heading">Featured Agricultural Products</h2>
             <p className="section-lead">
-              Explore the four core service pillars that guide how we approach agricultural
-              sourcing and bulk commodity supply.
-            </p>
-          </div>
-
-          <div className="grid-4">
-            {SERVICES.map((service) => (
-              <ServiceCard key={service.id} service={service} />
-            ))}
-          </div>
-        </PageContainer>
-      </section>
-
-      {/* Featured commodities */}
-      <section className="section section--white" aria-labelledby="featured-commodities-heading">
-        <PageContainer>
-          <div className="section-header">
-            <span className="section-eyebrow">Commodity Catalogue</span>
-            <h2 id="featured-commodities-heading">Featured Sample Commodities</h2>
-            <p className="section-lead">
-              Below is an illustrative selection from our sample commodity catalogue. Final
-              specifications, origins, and availability are confirmed directly upon enquiry.
+              Explore agricultural products presented by MUKSAFAL Agric &amp; Trading. Select any
+              product to inspect specifications or submit an enquiry.
             </p>
           </div>
 
           <div className="grid-3">
-            {featuredCommodities.map((commodity) => (
-              <FeaturedCommodityCard key={commodity.id} commodity={commodity} />
+            {displayProducts.map((product) => (
+              <FeaturedCommodityCard key={product.id} commodity={product} />
             ))}
           </div>
 
           <div className="section-footer-action">
-            <Button to="/commodities" variant="primary" size="large">
-              View All Commodities
+            <Button to="/products" variant="primary" size="large">
+              View All Products
               <ArrowRight size={18} aria-hidden="true" />
             </Button>
           </div>
         </PageContainer>
       </section>
 
-      {/* Why work with us — neutral capability statements per SITE_MAP_AND_PAGE_SPECIFICATIONS.md */}
-      <section className="section section--subtle" aria-labelledby="why-us-heading">
+      {/* Our Services */}
+      <section className="section section--white" aria-labelledby="services-overview-heading">
         <PageContainer>
-          <div className="section-header section-header--center">
-            <span className="section-eyebrow">Why Work With Us</span>
-            <h2 id="why-us-heading">Focused on Practical Commercial Supply</h2>
+          <div className="section-header">
+            <span className="section-eyebrow">Our Services</span>
+            <h2 id="services-overview-heading">Agricultural Trading &amp; Supply Services</h2>
             <p className="section-lead">
-              Straightforward processes designed to help buyers and suppliers align clearly on
-              product requirements and logistics.
+              Structured services supporting agricultural sourcing, commercial supply, logistics
+              coordination, and quality standards.
             </p>
           </div>
 
           <div className="grid-4">
-            {COMPANY_INFO.capabilities.map((item) => {
-              const Icon = CAPABILITY_ICONS[item.id] || CheckCircle2;
+            {displayServices.map((service) => (
+              <ServiceCard key={service.id} service={service} />
+            ))}
+          </div>
+        </PageContainer>
+      </section>
+
+      {/* Why Choose MUKSAFAL */}
+      <section className="section section--subtle" aria-labelledby="why-us-heading">
+        <PageContainer>
+          <div className="section-header section-header--center">
+            <span className="section-eyebrow">Why Choose MUKSAFAL</span>
+            <h2 id="why-us-heading">Focused on Practical Commercial Supply</h2>
+            <p className="section-lead">
+              Straightforward processes designed to help buyers and partners align clearly on
+              product specifications, volumes, and delivery schedules.
+            </p>
+          </div>
+
+          <div className="grid-4">
+            {(siteContent.whyChooseUs || []).map((item, idx) => {
+              const Icon = WHY_ICONS[idx % WHY_ICONS.length];
               return (
-                <article key={item.id} className="capability-card">
+                <article key={item.id || item.title} className="capability-card">
                   <div className="capability-card__icon" aria-hidden="true">
                     <Icon size={20} />
                   </div>
@@ -142,10 +137,37 @@ export default function Home() {
         </PageContainer>
       </section>
 
-      {/* Conversion CTA */}
+      {/* Business Highlights (editable capabilities, zero invented statistics) */}
+      <section className="section section--white" aria-labelledby="highlights-heading">
+        <PageContainer>
+          <div className="section-header">
+            <span className="section-eyebrow">Business Highlights</span>
+            <h2 id="highlights-heading">How We Support Agricultural Buyers</h2>
+            <p className="section-lead">
+              Clear communication, direct company engagement, and structured commercial enquiries.
+            </p>
+          </div>
+          <div className="grid-3">
+            {(siteContent.businessHighlights || []).map((item) => (
+              <article
+                key={item.id || item.title}
+                className="rounded-xl border border-brand-border bg-brand-offwhite p-6"
+              >
+                <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg bg-brand-forest text-brand-gold">
+                  <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <h3 className="mb-2 text-lg font-bold text-brand-forest">{item.title}</h3>
+                <p className="text-sm text-brand-muted">{item.description}</p>
+              </article>
+            ))}
+          </div>
+        </PageContainer>
+      </section>
+
+      {/* Call to Action */}
       <CallToActionSection
-        title="Ready to Discuss Sourcing or Bulk Supply?"
-        description="Outline your commodity requirements, estimated quantities, and preferred delivery destination using our quote enquiry preview, or reach out via our contact page."
+        title="Ready to Explore Products or Request a Quotation?"
+        description="Browse MUKSAFAL's agricultural products, submit a detailed quotation request, or contact our team directly to discuss your supply requirements."
         primaryAction={{ label: 'Request a Quote', to: '/request-a-quote' }}
         secondaryAction={{ label: 'Contact Us', to: '/contact' }}
       />

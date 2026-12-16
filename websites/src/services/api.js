@@ -15,11 +15,11 @@ export class ApiError extends Error {
   }
 }
 
-async function getAuthHeaders(requireAuth = false) {
+async function getAdminAuthHeaders(requireAuth = false) {
   const user = auth?.currentUser;
   if (!user) {
     if (requireAuth) {
-      throw new ApiError('Please sign in to continue.', 401, 'UNAUTHORIZED');
+      throw new ApiError('Administrator sign-in is required.', 401, 'UNAUTHORIZED');
     }
     return {};
   }
@@ -28,7 +28,7 @@ async function getAuthHeaders(requireAuth = false) {
 }
 
 export async function apiRequest(path, { method = 'GET', body, authRequired = false } = {}) {
-  const authHeaders = await getAuthHeaders(authRequired);
+  const authHeaders = await getAdminAuthHeaders(authRequired);
   const headers = {
     ...authHeaders,
     ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
@@ -43,7 +43,7 @@ export async function apiRequest(path, { method = 'GET', body, authRequired = fa
     });
   } catch {
     throw new ApiError(
-      'Unable to reach the MUKSAFAL backend API. Ensure the Express server is running.',
+      'Unable to connect to the MUKSAFAL backend API. Ensure the Express server and Firebase configuration are active.',
       0,
       'NETWORK_ERROR'
     );
@@ -69,121 +69,112 @@ export async function apiRequest(path, { method = 'GET', body, authRequired = fa
   return payload;
 }
 
-export const marketplaceApi = {
-  // Users
-  initProfile: (data) =>
-    apiRequest('/users/profile/init', { method: 'POST', body: data, authRequired: true }),
-  getMyProfile: () => apiRequest('/users/me', { authRequired: true }),
-  updateMyProfile: (data) =>
-    apiRequest('/users/me', { method: 'PATCH', body: data, authRequired: true }),
+export const companyApi = {
+  getHealth: () => apiRequest('/health'),
 
-  // Categories
-  getCategories: () => apiRequest('/categories'),
-
-  // Listings
-  getListings: (params = {}) => {
+  // Products
+  getProducts: (params = {}) => {
     const query = new URLSearchParams();
-    Object.entries(params).forEach(([key, value]) => {
-      if (value !== undefined && value !== null && value !== '') {
-        query.set(key, String(value));
-      }
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') query.set(k, String(v));
     });
     const qs = query.toString();
-    return apiRequest(`/listings${qs ? `?${qs}` : ''}`);
+    return apiRequest(`/products${qs ? `?${qs}` : ''}`, {
+      authRequired: Boolean(params.includeUnpublished),
+    });
   },
-  getMyListings: () => apiRequest('/listings/mine', { authRequired: true }),
-  getListingById: (id) => apiRequest(`/listings/${encodeURIComponent(id)}`),
-  createListing: (data) =>
-    apiRequest('/listings', { method: 'POST', body: data, authRequired: true }),
-  updateListing: (id, data) =>
-    apiRequest(`/listings/${encodeURIComponent(id)}`, {
-      method: 'PATCH',
+  getProductBySlug: (slug) => apiRequest(`/products/${encodeURIComponent(slug)}`),
+  createProduct: (data) =>
+    apiRequest('/products', { method: 'POST', body: data, authRequired: true }),
+  updateProduct: (id, data) =>
+    apiRequest(`/products/${encodeURIComponent(id)}`, {
+      method: 'PUT',
       body: data,
       authRequired: true,
     }),
-  updateListingStatus: (id, status) =>
-    apiRequest(`/listings/${encodeURIComponent(id)}/status`, {
-      method: 'PATCH',
-      body: { status },
-      authRequired: true,
-    }),
-  deleteListing: (id) =>
-    apiRequest(`/listings/${encodeURIComponent(id)}`, { method: 'DELETE', authRequired: true }),
+  deleteProduct: (id) =>
+    apiRequest(`/products/${encodeURIComponent(id)}`, { method: 'DELETE', authRequired: true }),
 
-  // Enquiries
-  createEnquiry: (data) => apiRequest('/enquiries', { method: 'POST', body: data }),
-  getReceivedEnquiries: () => apiRequest('/enquiries/received', { authRequired: true }),
-  getSentEnquiries: () => apiRequest('/enquiries/sent', { authRequired: true }),
-  updateEnquiryStatus: (id, status) =>
-    apiRequest(`/enquiries/${encodeURIComponent(id)}/status`, {
-      method: 'PATCH',
-      body: { status },
+  // Services
+  getServices: (params = {}) => {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') query.set(k, String(v));
+    });
+    const qs = query.toString();
+    return apiRequest(`/services${qs ? `?${qs}` : ''}`, {
+      authRequired: Boolean(params.includeUnpublished),
+    });
+  },
+  getServiceBySlug: (slug) => apiRequest(`/services/${encodeURIComponent(slug)}`),
+  createService: (data) =>
+    apiRequest('/services', { method: 'POST', body: data, authRequired: true }),
+  updateService: (id, data) =>
+    apiRequest(`/services/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: data,
       authRequired: true,
     }),
+  deleteService: (id) =>
+    apiRequest(`/services/${encodeURIComponent(id)}`, { method: 'DELETE', authRequired: true }),
 
-  // Favourites
-  getFavourites: () => apiRequest('/favourites', { authRequired: true }),
-  addFavourite: (listingId) =>
-    apiRequest(`/favourites/${encodeURIComponent(listingId)}`, {
-      method: 'POST',
+  // Categories
+  getCategories: (kind = '') =>
+    apiRequest(`/categories${kind ? `?kind=${encodeURIComponent(kind)}` : ''}`),
+  createCategory: (data) =>
+    apiRequest('/categories', { method: 'POST', body: data, authRequired: true }),
+  updateCategory: (id, data) =>
+    apiRequest(`/categories/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: data,
       authRequired: true,
     }),
-  removeFavourite: (listingId) =>
-    apiRequest(`/favourites/${encodeURIComponent(listingId)}`, {
+  deleteCategory: (id, kind) =>
+    apiRequest(`/categories/${encodeURIComponent(id)}?kind=${encodeURIComponent(kind)}`, {
       method: 'DELETE',
       authRequired: true,
     }),
 
-  // Reports
-  createReport: (data) =>
-    apiRequest('/reports', { method: 'POST', body: data, authRequired: true }),
-
-  // Notifications
-  getNotifications: () => apiRequest('/notifications', { authRequired: true }),
-  markNotificationRead: (id) =>
-    apiRequest(`/notifications/${encodeURIComponent(id)}/read`, {
+  // Customer Enquiries
+  submitEnquiry: (data) => apiRequest('/enquiries', { method: 'POST', body: data }),
+  getEnquiries: (params = {}) => {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') query.set(k, String(v));
+    });
+    const qs = query.toString();
+    return apiRequest(`/enquiries${qs ? `?${qs}` : ''}`, { authRequired: true });
+  },
+  updateEnquiry: (id, data) =>
+    apiRequest(`/enquiries/${encodeURIComponent(id)}`, {
       method: 'PATCH',
+      body: data,
       authRequired: true,
     }),
-  markAllNotificationsRead: () =>
-    apiRequest('/notifications/read-all', { method: 'PATCH', authRequired: true }),
+
+  // Quotation Requests
+  submitQuote: (data) => apiRequest('/quotes', { method: 'POST', body: data }),
+  getQuotes: (params = {}) => {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') query.set(k, String(v));
+    });
+    const qs = query.toString();
+    return apiRequest(`/quotes${qs ? `?${qs}` : ''}`, { authRequired: true });
+  },
+  updateQuote: (id, data) =>
+    apiRequest(`/quotes/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: data,
+      authRequired: true,
+    }),
+
+  // Site Content
+  getSiteContent: () => apiRequest('/site-content'),
+  updateSiteContent: (data) =>
+    apiRequest('/site-content', { method: 'PUT', body: data, authRequired: true }),
 
   // Admin
-  getAdminOverview: () => apiRequest('/admin/overview', { authRequired: true }),
-  getAdminReports: (status = '') =>
-    apiRequest(`/admin/reports${status ? `?status=${encodeURIComponent(status)}` : ''}`, {
-      authRequired: true,
-    }),
-  reviewAdminReport: (id, data) =>
-    apiRequest(`/admin/reports/${encodeURIComponent(id)}`, {
-      method: 'PATCH',
-      body: data,
-      authRequired: true,
-    }),
-  getAdminListings: (status = '') =>
-    apiRequest(`/admin/listings${status ? `?status=${encodeURIComponent(status)}` : ''}`, {
-      authRequired: true,
-    }),
-  moderateListing: (id, data) =>
-    apiRequest(`/admin/listings/${encodeURIComponent(id)}/moderate`, {
-      method: 'PATCH',
-      body: data,
-      authRequired: true,
-    }),
-  getAdminUsers: () => apiRequest('/admin/users', { authRequired: true }),
-  updateAdminUserStatus: (uid, data) =>
-    apiRequest(`/admin/users/${encodeURIComponent(uid)}/status`, {
-      method: 'PATCH',
-      body: data,
-      authRequired: true,
-    }),
-  createAdminCategory: (data) =>
-    apiRequest('/admin/categories', { method: 'POST', body: data, authRequired: true }),
-  updateAdminCategory: (id, data) =>
-    apiRequest(`/admin/categories/${encodeURIComponent(id)}`, {
-      method: 'PATCH',
-      body: data,
-      authRequired: true,
-    }),
-  getAdminLogs: () => apiRequest('/admin/logs', { authRequired: true }),
+  getAdminProfile: () => apiRequest('/admin/profile', { authRequired: true }),
+  getAdminDashboard: () => apiRequest('/admin/dashboard', { authRequired: true }),
 };

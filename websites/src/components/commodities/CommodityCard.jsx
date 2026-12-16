@@ -1,7 +1,9 @@
 import { ArrowRight } from 'lucide-react';
 import Button from '../common/Button';
+import AvailabilityBadge from '../common/AvailabilityBadge';
 
 export default function CommodityCard({ commodity }) {
+  const slug = commodity.slug || commodity.id;
   const quotePath = `/request-a-quote?commodity=${encodeURIComponent(commodity.name)}`;
 
   return (
@@ -19,40 +21,36 @@ export default function CommodityCard({ commodity }) {
       </div>
 
       <div className="commodity-card__body">
+        <div className="mb-2">
+          <AvailabilityBadge
+            status={commodity.availabilityStatus}
+            text={commodity.availabilityText}
+          />
+        </div>
         <h2 className="commodity-card__title" style={{ fontSize: '1.2rem' }}>
           {commodity.name}
         </h2>
         <p className="commodity-card__desc">{commodity.shortDescription}</p>
 
-        <ul className="commodity-card__meta" aria-label={`${commodity.name} illustrative details`}>
-          <li>
-            <strong>Origin:</strong>
-            <span>{commodity.origin}</span>
-          </li>
-          <li>
-            <strong>Packaging:</strong>
-            <span>{commodity.packaging}</span>
-          </li>
-          <li>
-            <strong>Availability:</strong>
-            <span>{commodity.availability}</span>
-          </li>
-        </ul>
-
-        <div className="commodity-card__footer">
-          <Button
-            to={quotePath}
-            state={{ commodity: commodity.name }}
-            variant="primary"
-            size="small"
-            fullWidth
-          >
-            Request a Quote
-            <ArrowRight size={15} aria-hidden="true" />
-          </Button>
+        <div className="commodity-card__footer mt-auto">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <Button to={`/products/${slug}`} variant="outline" size="small" fullWidth>
+              View Details
+            </Button>
+            <Button
+              to={quotePath}
+              state={{ commodity: commodity.name }}
+              variant="primary"
+              size="small"
+              fullWidth
+            >
+              Enquire
+              <ArrowRight size={14} aria-hidden="true" />
+            </Button>
+          </div>
           {commodity.isSample ? (
             <span className="commodity-card__sample-note">
-              Illustrative sample entry — specifications pending confirmation
+              Illustrative sample — details editable via Admin Dashboard
             </span>
           ) : null}
         </div>

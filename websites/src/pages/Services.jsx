@@ -1,21 +1,26 @@
-import { ArrowRight, Info } from 'lucide-react';
+import { ArrowRight, Info, MapPin } from 'lucide-react';
 import PageContainer from '../components/layout/PageContainer';
 import PageHeading from '../components/common/PageHeading';
 import Button from '../components/common/Button';
 import { ServiceIcon } from '../components/home/ServiceCard';
 import CallToActionSection from '../components/home/CallToActionSection';
-import { SERVICES } from '../data/services';
+import { useSiteData } from '../context/SiteDataContext';
 import { usePageTitle } from '../utils/usePageTitle';
 
 export default function Services() {
-  usePageTitle('Our Services');
+  const { services } = useSiteData();
+
+  usePageTitle(
+    'Our Services',
+    'Explore agricultural services provided by MUKSAFAL Agric & Trading including sourcing, bulk commodity trading, logistics, and quality control.'
+  );
 
   return (
     <>
       <PageHeading
         eyebrow="Our Services"
-        title="Agricultural Sourcing, Trading & Supply Support"
-        intro="An overview of our core service areas across sourcing, bulk commodity trading, supply chain coordination, and quality-focused export preparation."
+        title="Agricultural Sourcing, Trading & Supply Services"
+        intro="Explore the agricultural services provided by MUKSAFAL Agric & Trading. Select any service to view full process details or submit an enquiry."
       />
 
       <section className="section" aria-label="Service descriptions">
@@ -24,63 +29,85 @@ export default function Services() {
             <Info size={18} className="sample-banner__icon" aria-hidden="true" />
             <div>
               <strong>Service scope notice:</strong> Specific commercial terms, operational
-              coverage, inspection protocols, and export documentation requirements are
-              confirmed directly with MUKSAFAL Agric &amp; Trading for each enquiry.
+              coverage, inspection protocols, and scheduling details are confirmed directly with
+              MUKSAFAL Agric &amp; Trading for each enquiry.
             </div>
           </div>
 
           <div className="service-detail-list">
-            {SERVICES.map((service, index) => (
-              <article
-                key={service.id}
-                id={service.id}
-                className={`service-detail ${index % 2 === 1 ? 'service-detail--reverse' : ''}`}
-              >
-                <div className="service-detail__media">
-                  <img
-                    src={service.image}
-                    alt={service.imageAlt}
-                    className="service-detail__img"
-                    loading={index === 0 ? 'eager' : 'lazy'}
-                    width="960"
-                    height="540"
-                  />
-                </div>
+            {services.map((service, index) => {
+              const benefits = service.benefits || service.highlights || [];
+              const quotePath = `/request-a-quote?commodity=${encodeURIComponent(service.name)}`;
 
-                <div className="service-detail__body">
-                  <div className="service-detail__header">
-                    <div className="service-detail__icon">
-                      <ServiceIcon name={service.icon} size={22} />
+              return (
+                <article
+                  key={service.id}
+                  id={service.slug || service.id}
+                  className={`service-detail ${index % 2 === 1 ? 'service-detail--reverse' : ''}`}
+                >
+                  <div className="service-detail__media">
+                    <img
+                      src={service.image}
+                      alt={service.imageAlt}
+                      className="service-detail__img"
+                      loading={index === 0 ? 'eager' : 'lazy'}
+                      width="960"
+                      height="540"
+                    />
+                  </div>
+
+                  <div className="service-detail__body">
+                    <div className="service-detail__header">
+                      <div className="service-detail__icon">
+                        <ServiceIcon name={service.icon} size={22} />
+                      </div>
+                      <h2 style={{ marginBottom: 0 }}>{service.name}</h2>
                     </div>
-                    <h2 style={{ marginBottom: 0 }}>{service.title}</h2>
+
+                    <p>{service.shortDescription}</p>
+
+                    {benefits.length > 0 ? (
+                      <ul className="service-detail__points">
+                        {benefits.slice(0, 4).map((point) => (
+                          <li key={point}>{point}</li>
+                        ))}
+                      </ul>
+                    ) : null}
+
+                    {service.coverage ? (
+                      <p className="mb-5 flex items-center gap-2 text-xs font-medium text-brand-muted">
+                        <MapPin size={14} className="shrink-0 text-brand-leaf" aria-hidden="true" />
+                        <span>{service.coverage}</span>
+                      </p>
+                    ) : null}
+
+                    <div className="flex flex-wrap gap-3">
+                      <Button to={`/services/${service.slug}`} variant="outline" size="medium">
+                        Learn More
+                      </Button>
+                      <Button
+                        to={quotePath}
+                        state={{ commodity: service.name }}
+                        variant="primary"
+                        size="medium"
+                      >
+                        Enquire About This Service
+                        <ArrowRight size={16} aria-hidden="true" />
+                      </Button>
+                    </div>
                   </div>
-
-                  <p>{service.fullDescription}</p>
-
-                  <ul className="service-detail__points">
-                    {service.highlights.map((point) => (
-                      <li key={point}>{point}</li>
-                    ))}
-                  </ul>
-
-                  <div>
-                    <Button to="/request-a-quote" variant="primary" size="medium">
-                      {service.ctaLabel}
-                      <ArrowRight size={16} aria-hidden="true" />
-                    </Button>
-                  </div>
-                </div>
-              </article>
-            ))}
+                </article>
+              );
+            })}
           </div>
         </PageContainer>
       </section>
 
       <CallToActionSection
-        title="Have Specific Sourcing or Logistics Questions?"
-        description="Browse our illustrative commodity categories or prepare a quote enquiry with your target volume and delivery destination."
+        title="Have Specific Sourcing or Logistics Requirements?"
+        description="Browse MUKSAFAL's agricultural products or submit a quotation request with your target volume and delivery location."
         primaryAction={{ label: 'Request a Quote', to: '/request-a-quote' }}
-        secondaryAction={{ label: 'Browse Commodities', to: '/commodities' }}
+        secondaryAction={{ label: 'Explore Our Products', to: '/products' }}
       />
     </>
   );

@@ -3,13 +3,12 @@ import helmet from 'helmet';
 import cors from 'cors';
 import rateLimit from 'express-rate-limit';
 import { env, isFirebaseConfigured } from './config/env.js';
-import usersRoutes from './routes/users.routes.js';
+import productsRoutes from './routes/products.routes.js';
+import servicesRoutes from './routes/services.routes.js';
 import categoriesRoutes from './routes/categories.routes.js';
-import listingsRoutes from './routes/listings.routes.js';
 import enquiriesRoutes from './routes/enquiries.routes.js';
-import favouritesRoutes from './routes/favourites.routes.js';
-import reportsRoutes from './routes/reports.routes.js';
-import notificationsRoutes from './routes/notifications.routes.js';
+import quotesRoutes from './routes/quotes.routes.js';
+import siteContentRoutes from './routes/siteContent.routes.js';
 import adminRoutes from './routes/admin.routes.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 
@@ -47,16 +46,16 @@ export function createApp() {
     },
   });
 
-  const sensitiveWriteLimiter = rateLimit({
+  const formSubmissionLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    limit: 30,
+    limit: 25,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     message: {
       success: false,
       error: {
         code: 'RATE_LIMITED',
-        message: 'Too many submissions. Please wait a few minutes before trying again.',
+        message: 'Too many submissions received. Please wait a few minutes before trying again.',
       },
     },
   });
@@ -67,7 +66,7 @@ export function createApp() {
     res.json({
       success: true,
       data: {
-        service: 'muksafal-marketplace-api',
+        service: 'muksafal-company-api',
         status: 'ok',
         firebaseConfigured: isFirebaseConfigured(),
         timestamp: new Date().toISOString(),
@@ -75,13 +74,18 @@ export function createApp() {
     });
   });
 
-  app.use('/api/users', usersRoutes);
+  app.use('/api/products', productsRoutes);
+  app.use('/api/services', servicesRoutes);
   app.use('/api/categories', categoriesRoutes);
-  app.use('/api/listings', listingsRoutes);
-  app.use('/api/enquiries', sensitiveWriteLimiter, enquiriesRoutes);
-  app.use('/api/favourites', favouritesRoutes);
-  app.use('/api/reports', sensitiveWriteLimiter, reportsRoutes);
-  app.use('/api/notifications', notificationsRoutes);
+  app.use('/api/enquiries', (req, res, next) =>
+    req.method === 'POST' ? formSubmissionLimiter(req, res, next) : next(),
+    enquiriesRoutes
+  );
+  app.use('/api/quotes', (req, res, next) =>
+    req.method === 'POST' ? formSubmissionLimiter(req, res, next) : next(),
+    quotesRoutes
+  );
+  app.use('/api/site-content', siteContentRoutes);
   app.use('/api/admin', adminRoutes);
 
   app.use(notFoundHandler);

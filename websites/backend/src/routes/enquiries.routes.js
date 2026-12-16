@@ -1,64 +1,43 @@
 import { Router } from 'express';
 import { FieldValue, getDb } from '../config/firebaseAdmin.js';
-import { optionalAuth, verifyToken } from '../middleware/auth.js';
+import { verifyAdminToken } from '../middleware/auth.js';
 import { validateBody } from '../middleware/validate.js';
-import { createEnquirySchema, enquiryStatusSchema } from '../validators/schemas.js';
-import { createNotification } from '../services/notificationService.js';
+import { createEnquirySchema, updateEnquirySchema } from '../validators/schemas.js';
+import { recordAdminLog } from '../services/auditService.js';
 import { AppError, asyncHandler } from '../utils/errors.js';
 import { serializeFirestoreData } from '../utils/sanitize.js';
 
 const router = Router();
 
 /**
- * POST /api/enquiries
- * Buyers (guest or authenticated) can send an enquiry for any active listing.
+ * POST /api/enquiries (Public, rate-limited)
+ * Stores customer general, product, or service enquiry in Cloud Firestore.
  */
 router.post(
   '/',
-  optionalAuth,
   validateBody(createEnquirySchema),
   asyncHandler(async (req, res) => {
     const db = getDb();
     const body = req.validatedBody;
-    const listingRef = db.collection('listings').doc(body.listingId);
-    const listingSnap = await listingRef.get();
+    const ref = db.collection('enquiries').doc();
 
-    if (!listingSnap.exists || listingSnap.data()?.status !== 'active') {
-      throw new AppError(404, 'LISTING_NOT_AVAILABLE', 'Cannot submit enquiry for an unavailable listing.');
-    }
-
-    const listing = listingSnap.data();
-    const enquiryRef = db.collection('enquiries').doc();
-    const enquiryDoc = {
-      id: enquiryRef.id,
-      listingId: listingSnap.id,
-      listingTitle: listing.title,
-      sellerId: listing.sellerId,
-      buyerId: req.auth?.uid || null,
-      buyerName: body.buyerName,
-      buyerEmail: body.buyerEmail,
-      buyerPhone: body.buyerPhone,
-      quantityRequested: body.quantityRequested,
-      unit: body.unit || listing.unit || '',
+    await ref.set({
+      id: ref.id,
+      enquiryType: body.enquiryType,
+      customerName: body.customerName,
+      email: body.email,
+      phone: body.phone,
+      subject: body.subject,
+      itemOfInterest: body.itemOfInterest,
+      itemSlug: body.itemSlug,
       message: body.message,
-      status: 'new',
+      status: 'New',
+      internalNotes: '',
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
-    };
-
-    await enquiryRef.set(enquiryDoc);
-    await listingRef.update({ enquiriesCount: FieldValue.increment(1) });
-
-    await createNotification({
-      userId: listing.sellerId,
-      type: 'new_enquiry',
-      title: `New enquiry for ${listing.title}`,
-      message: `${body.buyerName} sent an enquiry regarding "${listing.title}".`,
-      relatedEntityType: 'enquiry',
-      relatedEntityId: enquiryRef.id,
     });
 
-    const created = await enquiryRef.get();
+    const created = await ref.get();
     return res.status(201).json({
       success: true,
       data: serializeFirestoreData({ id: created.id, ...created.data() }),
@@ -67,81 +46,87 @@ router.post(
 );
 
 /**
- * GET /api/enquiries/received
- * Returns private enquiries received for the authenticated seller's listings only.
+ * GET /api/enquiries (Admin only)
  */
 router.get(
-  '/received',
-  verifyToken,
+  '/',
+  verifyAdminToken,
   asyncHandler(async (req, res) => {
     const db = getDb();
-    const snap = await db
-      .collection('enquiries')
-      .where('sellerId', '==', req.auth.uid)
-      .get();
+    const snap = await db.collection('enquiries').get();
+    let items = snap.docs.map((doc) => serializeFirestoreData({ id: doc.id, ...doc.data() }));
 
-    const enquiries = snap.docs
-      .map((doc) => serializeFirestoreData({ id: doc.id, ...doc.data() }))
-      .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    const status = String(req.query.status || '').trim();
+    const type = String(req.query.type || '').trim();
+    const q = String(req.query.q || '').trim().toLowerCase();
 
+    if (status && status !== 'All') {
+      items = items.filter((item) => item.status === status);
+    }
+    if (type && type !== 'all') {
+      items = items.filter((item) => item.enquiryType === type);
+    }
+    if (q) {
+      items = items.filter((item) =>
+        `${item.customerName} ${item.email} ${item.subject} ${item.itemOfInterest} ${item.message}`
+          .toLowerCase()
+          .includes(q)
+      );
+    }
+
+    items.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    return res.json({ success: true, data: items, meta: { total: items.length } });
+  })
+);
+
+/**
+ * GET /api/enquiries/:id (Admin only)
+ */
+router.get(
+  '/:id',
+  verifyAdminToken,
+  asyncHandler(async (req, res) => {
+    const db = getDb();
+    const snap = await db.collection('enquiries').doc(req.params.id).get();
+    if (!snap.exists) {
+      throw new AppError(404, 'ENQUIRY_NOT_FOUND', 'Enquiry not found.');
+    }
     return res.json({
       success: true,
-      data: enquiries,
-      meta: { count: enquiries.length },
+      data: serializeFirestoreData({ id: snap.id, ...snap.data() }),
     });
   })
 );
 
 /**
- * GET /api/enquiries/sent
- * Returns private enquiries sent by the authenticated buyer only.
- */
-router.get(
-  '/sent',
-  verifyToken,
-  asyncHandler(async (req, res) => {
-    const db = getDb();
-    const snap = await db
-      .collection('enquiries')
-      .where('buyerId', '==', req.auth.uid)
-      .get();
-
-    const enquiries = snap.docs
-      .map((doc) => serializeFirestoreData({ id: doc.id, ...doc.data() }))
-      .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
-
-    return res.json({
-      success: true,
-      data: enquiries,
-      meta: { count: enquiries.length },
-    });
-  })
-);
-
-/**
- * PATCH /api/enquiries/:id/status
- * Allows only the listing's seller to update enquiry status (read, replied, closed).
+ * PATCH /api/enquiries/:id (Admin only)
  */
 router.patch(
-  '/:id/status',
-  verifyToken,
-  validateBody(enquiryStatusSchema),
+  '/:id',
+  verifyAdminToken,
+  validateBody(updateEnquirySchema),
   asyncHandler(async (req, res) => {
     const db = getDb();
     const ref = db.collection('enquiries').doc(req.params.id);
     const snap = await ref.get();
-
     if (!snap.exists) {
       throw new AppError(404, 'ENQUIRY_NOT_FOUND', 'Enquiry not found.');
     }
 
-    if (snap.data().sellerId !== req.auth.uid) {
-      throw new AppError(403, 'FORBIDDEN', 'You can only update enquiries for your own listings.');
-    }
-
     await ref.update({
-      status: req.validatedBody.status,
+      ...req.validatedBody,
       updatedAt: FieldValue.serverTimestamp(),
+    });
+
+    await recordAdminLog({
+      adminId: req.admin.uid,
+      adminEmail: req.admin.email,
+      action: 'update_enquiry',
+      targetCollection: 'enquiries',
+      targetId: snap.id,
+      summary: `Updated enquiry from "${snap.data().customerName}"${
+        req.validatedBody.status ? ` to ${req.validatedBody.status}` : ''
+      }`,
     });
 
     const updated = await ref.get();

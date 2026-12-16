@@ -7,8 +7,8 @@ import Button from '../common/Button';
 const NAV_ITEMS = [
   { to: '/', label: 'Home', end: true },
   { to: '/about', label: 'About Us' },
+  { to: '/products', label: 'Our Products' },
   { to: '/services', label: 'Our Services' },
-  { to: '/commodities', label: 'Commodities' },
   { to: '/contact', label: 'Contact Us' },
 ];
 
@@ -17,22 +17,18 @@ export default function Header() {
   const { pathname } = useLocation();
   const menuBtnRef = useRef(null);
 
-  // Close mobile menu when route changes
   useEffect(() => {
     setMenuOpen(false);
   }, [pathname]);
 
-  // Close mobile menu on Escape key
   useEffect(() => {
     if (!menuOpen) return undefined;
-
     function handleKeyDown(event) {
       if (event.key === 'Escape') {
         setMenuOpen(false);
         menuBtnRef.current?.focus();
       }
     }
-
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [menuOpen]);
@@ -61,10 +57,7 @@ export default function Header() {
                   to={item.to}
                   end={item.end}
                   className={({ isActive }) =>
-                    [
-                      'desktop-nav__link',
-                      isActive ? 'desktop-nav__link--active' : '',
-                    ]
+                    ['desktop-nav__link', isActive ? 'desktop-nav__link--active' : '']
                       .filter(Boolean)
                       .join(' ')
                   }
@@ -96,11 +89,7 @@ export default function Header() {
       </PageContainer>
 
       {menuOpen ? (
-        <nav
-          id="mobile-navigation"
-          className="mobile-drawer"
-          aria-label="Mobile navigation"
-        >
+        <nav id="mobile-navigation" className="mobile-drawer" aria-label="Mobile navigation">
           <PageContainer>
             <ul className="mobile-drawer__list">
               {NAV_ITEMS.map((item) => (
@@ -109,10 +98,7 @@ export default function Header() {
                     to={item.to}
                     end={item.end}
                     className={({ isActive }) =>
-                      [
-                        'mobile-drawer__link',
-                        isActive ? 'mobile-drawer__link--active' : '',
-                      ]
+                      ['mobile-drawer__link', isActive ? 'mobile-drawer__link--active' : '']
                         .filter(Boolean)
                         .join(' ')
                     }

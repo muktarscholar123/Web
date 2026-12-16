@@ -2,7 +2,7 @@ import { ArrowRight } from 'lucide-react';
 import Button from '../common/Button';
 
 export default function FeaturedCommodityCard({ commodity }) {
-  const quotePath = `/request-a-quote?commodity=${encodeURIComponent(commodity.name)}`;
+  const slug = commodity.slug || commodity.id;
 
   return (
     <article className="card commodity-card">
@@ -21,19 +21,13 @@ export default function FeaturedCommodityCard({ commodity }) {
         <h3 className="commodity-card__title">{commodity.name}</h3>
         <p className="commodity-card__desc">{commodity.shortDescription}</p>
         <div className="commodity-card__footer">
-          <Button
-            to={quotePath}
-            state={{ commodity: commodity.name }}
-            variant="outline"
-            size="small"
-            fullWidth
-          >
-            Request a Quote
+          <Button to={`/products/${slug}`} variant="outline" size="small" fullWidth>
+            View Details
             <ArrowRight size={15} aria-hidden="true" />
           </Button>
           {commodity.isSample ? (
             <span className="commodity-card__sample-note">
-              Illustrative sample — details to be confirmed
+              Illustrative sample — specifications pending confirmation
             </span>
           ) : null}
         </div>

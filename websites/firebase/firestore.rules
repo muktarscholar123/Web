@@ -2,76 +2,62 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    function isOwner(uid) {
-      return isSignedIn() && request.auth.uid == uid;
-    }
-
     function isAdmin() {
-      return isSignedIn()
+      return request.auth != null
         && request.auth.token.admin == true
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+        && exists(/databases/$(database)/documents/administrators/$(request.auth.uid))
+        && get(/databases/$(database)/documents/administrators/$(request.auth.uid)).data.isActive == true;
     }
 
-    // USERS: private to owner and verified admin; role and accountStatus are server-managed
-    match /users/{userId} {
-      allow read: if isOwner(userId) || isAdmin();
-      allow create: if false; // Created via backend /api/users/profile/init
-      allow update: if isOwner(userId)
-        && !request.resource.data.diff(resource.data).affectedKeys()
-            .hasAny(['role', 'accountStatus', 'uid', 'createdAt']);
-      allow delete: if false;
+    // Published MUKSAFAL products are publicly readable; writes via Express Admin API only
+    match /products/{productId} {
+      allow read: if resource.data.isPublished == true || isAdmin();
+      allow write: if false;
     }
 
-    // CATEGORIES: publicly readable; admin-only writes via Express backend
-    match /categories/{categoryId} {
+    // Product categories are publicly readable; writes via Express Admin API only
+    match /productCategories/{categoryId} {
       allow read: if true;
       allow write: if false;
     }
 
-    // LISTINGS: active listings are public; inactive/suspended readable only by owner or admin;
-    // all writes go through validated Express API endpoints
-    match /listings/{listingId} {
-      allow read: if resource.data.status == 'active'
-        || (isSignedIn() && resource.data.sellerId == request.auth.uid)
-        || isAdmin();
+    // Published MUKSAFAL services are publicly readable; writes via Express Admin API only
+    match /services/{serviceId} {
+      allow read: if resource.data.isPublished == true || isAdmin();
       allow write: if false;
     }
 
-    // ENQUIRIES: strictly private to buyer, seller, or verified admin
+    // Service categories are publicly readable; writes via Express Admin API only
+    match /serviceCategories/{categoryId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Public company website content
+    match /siteContent/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Customer enquiries: strictly private to verified MUKSAFAL administrators
     match /enquiries/{enquiryId} {
-      allow read: if isAdmin()
-        || (isSignedIn() && (
-          resource.data.sellerId == request.auth.uid ||
-          resource.data.buyerId == request.auth.uid
-        ));
+      allow read: if isAdmin();
       allow write: if false;
     }
 
-    // FAVOURITES: private to owning user
-    match /favourites/{favId} {
-      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
+    // Quotation requests: strictly private to verified MUKSAFAL administrators
+    match /quoteRequests/{quoteId} {
+      allow read: if isAdmin();
       allow write: if false;
     }
 
-    // REPORTS: visible to reporter or admin only
-    match /reports/{reportId} {
-      allow read: if isAdmin()
-        || (isSignedIn() && resource.data.reporterId == request.auth.uid);
+    // Administrators directory: readable only by self or verified admins
+    match /administrators/{uid} {
+      allow read: if request.auth != null && (request.auth.uid == uid || isAdmin());
       allow write: if false;
     }
 
-    // NOTIFICATIONS: private to recipient
-    match /notifications/{notificationId} {
-      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow write: if false;
-    }
-
-    // ADMIN LOGS: admin-read only; immutable writes exclusively via Firebase Admin SDK
+    // Administrative activity logs: immutable writes via Firebase Admin SDK only
     match /adminLogs/{logId} {
       allow read: if isAdmin();
       allow write: if false;

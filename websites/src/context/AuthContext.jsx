@@ -1,47 +1,39 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
-  createUserWithEmailAndPassword,
   onAuthStateChanged,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut,
-  updateProfile as updateFirebaseDisplayName,
 } from 'firebase/auth';
 import { auth, isFirebaseClientConfigured } from '../services/firebase';
-import { marketplaceApi } from '../services/api';
+import { companyApi } from '../services/api';
 
 const AuthContext = createContext(null);
 
+/**
+ * Administrator-only Firebase Authentication context.
+ * Public visitors never sign in or register; this context exists strictly for /admin/login and /admin.
+ */
 export function AuthProvider({ children }) {
   const [firebaseUser, setFirebaseUser] = useState(null);
-  const [profile, setProfile] = useState(null);
-  const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [adminProfile, setAdminProfile] = useState(null);
+  const [authError, setAuthError] = useState('');
   const [loading, setLoading] = useState(isFirebaseClientConfigured);
 
-  const refreshProfile = useCallback(async () => {
+  const verifyAdminSession = useCallback(async () => {
     if (!auth?.currentUser) {
-      setProfile(null);
+      setAdminProfile(null);
       return null;
     }
     try {
-      const res = await marketplaceApi.getMyProfile();
-      setProfile(res.data);
+      const res = await companyApi.getAdminProfile();
+      setAdminProfile(res.data);
+      setAuthError('');
       return res.data;
-    } catch {
+    } catch (err) {
+      setAdminProfile(null);
+      setAuthError(err.message || 'Unable to verify administrator privileges.');
       return null;
-    }
-  }, []);
-
-  const refreshNotifications = useCallback(async () => {
-    if (!auth?.currentUser) {
-      setUnreadNotifications(0);
-      return;
-    }
-    try {
-      const res = await marketplaceApi.getNotifications();
-      setUnreadNotifications(res.meta?.unreadCount || 0);
-    } catch {
-      setUnreadNotifications(0);
     }
   }, []);
 
@@ -54,45 +46,36 @@ export function AuthProvider({ children }) {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       setFirebaseUser(user);
       if (user) {
-        await Promise.all([refreshProfile(), refreshNotifications()]);
+        await verifyAdminSession();
       } else {
-        setProfile(null);
-        setUnreadNotifications(0);
+        setAdminProfile(null);
+        setAuthError('');
       }
       setLoading(false);
     });
 
     return () => unsubscribe();
-  }, [refreshProfile, refreshNotifications]);
-
-  const register = useCallback(async ({ email, password, displayName, businessName, phone, whatsappNumber, location }) => {
-    if (!isFirebaseClientConfigured || !auth) {
-      throw new Error('Firebase Authentication is not configured. Populate .env from .env.example.');
-    }
-    const credential = await createUserWithEmailAndPassword(auth, email, password);
-    await updateFirebaseDisplayName(credential.user, { displayName });
-    const res = await marketplaceApi.initProfile({
-      displayName,
-      businessName: businessName || '',
-      phone: phone || '',
-      whatsappNumber: whatsappNumber || '',
-      location: location || '',
-    });
-    setProfile(res.data);
-    return res.data;
-  }, []);
+  }, [verifyAdminSession]);
 
   const login = useCallback(
     async ({ email, password }) => {
       if (!isFirebaseClientConfigured || !auth) {
-        throw new Error('Firebase Authentication is not configured. Populate .env from .env.example.');
+        throw new Error(
+          'Firebase Authentication is not configured. Populate .env from .env.example with your Firebase Web SDK keys.'
+        );
       }
+      setAuthError('');
       await signInWithEmailAndPassword(auth, email, password);
-      const userProfile = await refreshProfile();
-      await refreshNotifications();
-      return userProfile;
+      const profile = await verifyAdminSession();
+      if (!profile) {
+        await signOut(auth);
+        throw new Error(
+          'This account does not have verified MUKSAFAL administrator privileges, or the backend API is unreachable.'
+        );
+      }
+      return profile;
     },
-    [refreshProfile, refreshNotifications]
+    [verifyAdminSession]
   );
 
   const logout = useCallback(async () => {
@@ -100,8 +83,8 @@ export function AuthProvider({ children }) {
       await signOut(auth);
     }
     setFirebaseUser(null);
-    setProfile(null);
-    setUnreadNotifications(0);
+    setAdminProfile(null);
+    setAuthError('');
   }, []);
 
   const resetPassword = useCallback(async (email) => {
@@ -114,31 +97,17 @@ export function AuthProvider({ children }) {
   const value = useMemo(
     () => ({
       firebaseUser,
-      profile,
-      isAuthenticated: Boolean(firebaseUser),
-      isAdmin: Boolean(profile?.isAdmin),
+      adminProfile,
+      isAdmin: Boolean(firebaseUser && adminProfile?.isAdmin),
       isFirebaseConfigured: isFirebaseClientConfigured,
+      authError,
       loading,
-      unreadNotifications,
-      refreshProfile,
-      refreshNotifications,
-      register,
       login,
       logout,
       resetPassword,
+      verifyAdminSession,
     }),
-    [
-      firebaseUser,
-      profile,
-      loading,
-      unreadNotifications,
-      refreshProfile,
-      refreshNotifications,
-      register,
-      login,
-      logout,
-      resetPassword,
-    ]
+    [firebaseUser, adminProfile, authError, loading, login, logout, resetPassword, verifyAdminSession]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
@@ -146,8 +115,6 @@ export function AuthProvider({ children }) {
 
 export function useAuth() {
   const ctx = useContext(AuthContext);
-  if (!ctx) {
-    throw new Error('useAuth must be used inside an AuthProvider.');
-  }
+  if (!ctx) throw new Error('useAuth must be used inside an AuthProvider.');
   return ctx;
 }

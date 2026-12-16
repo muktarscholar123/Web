@@ -1,8 +1,5 @@
 import { AppError } from './errors.js';
 
-/**
- * Strips HTML tags and normalises whitespace to mitigate stored XSS payloads.
- */
 export function sanitizeText(value) {
   if (typeof value !== 'string') return '';
   return value
@@ -12,9 +9,6 @@ export function sanitizeText(value) {
     .trim();
 }
 
-/**
- * Strips HTML tags while preserving line breaks for descriptions/messages.
- */
 export function sanitizeMultilineText(value) {
   if (typeof value !== 'string') return '';
   return value
@@ -25,9 +19,6 @@ export function sanitizeMultilineText(value) {
     .trim();
 }
 
-/**
- * Sanitises phone / WhatsApp numbers to digits with optional leading +.
- */
 export function sanitizePhone(value) {
   if (typeof value !== 'string') return '';
   const trimmed = value.trim();
@@ -37,119 +28,71 @@ export function sanitizePhone(value) {
   return hasPlus ? `+${digits}` : digits;
 }
 
-/**
- * Sanitises WhatsApp numbers strictly to digits (for https://wa.me/<digits>).
- */
 export function sanitizeWhatsapp(value) {
   if (typeof value !== 'string') return '';
   return value.replace(/\D/g, '');
 }
 
-/**
- * Generates lowercase search tokens from title, category, description, and location.
- */
-export function buildSearchTokens({ title = '', categoryName = '', description = '', location = {} }) {
-  const combined = [
-    title,
-    categoryName,
-    description.slice(0, 300),
-    location?.state || '',
-    location?.city || '',
-  ]
-    .join(' ')
-    .toLowerCase();
-
-  const words = combined
-    .replace(/[^a-z0-9\s]/g, ' ')
-    .split(/\s+/)
-    .filter((word) => word.length >= 2);
-
-  return Array.from(new Set(words)).slice(0, 60);
+export function slugify(value) {
+  return sanitizeText(value)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80);
 }
 
 /**
- * Validates that every uploaded Storage image path belongs strictly to the authenticated user
- * and that the URL points to Firebase Storage (preventing arbitrary external hotlinks or path spoofing).
+ * Validates product, service, or company image entries.
+ * Allows either:
+ * 1) Valid Firebase Storage HTTPS URLs under products/, services/, or company/
+ * 2) Bundled static company assets under /images/...
  */
-export function validateOwnedStorageImages(images, uid, folderPrefix, configuredBucket = '') {
+export function validateCompanyImages(images, allowedFolder, configuredBucket = '') {
   if (!Array.isArray(images)) return [];
 
   return images.map((img) => {
-    const cleanPath = String(img.path || '').trim();
-    const expectedPrefix = `${folderPrefix}/${uid}/`;
+    const rawUrl = String(img.url || '').trim();
+    const rawPath = img.path ? String(img.path).trim() : null;
+    const alt = sanitizeText(img.alt || 'MUKSAFAL Agric & Trading image').slice(0, 160);
 
-    if (!cleanPath.startsWith(expectedPrefix) || cleanPath.includes('..')) {
-      throw new AppError(
-        400,
-        'INVALID_IMAGE_PATH',
-        `Image storage path must belong to your authenticated account (${expectedPrefix}...).`
-      );
+    if (rawUrl.startsWith('/images/') && !rawUrl.includes('..')) {
+      return { url: rawUrl, path: null, alt };
     }
 
     let parsedUrl;
     try {
-      parsedUrl = new URL(img.url);
+      parsedUrl = new URL(rawUrl);
     } catch {
-      throw new AppError(400, 'INVALID_IMAGE_URL', 'Image URL must be a valid HTTPS URL.');
+      throw new AppError(400, 'INVALID_IMAGE_URL', 'Image URL must be a valid HTTPS URL or bundled /images/ path.');
     }
 
     const allowedHosts = ['firebasestorage.googleapis.com', 'storage.googleapis.com'];
     if (parsedUrl.protocol !== 'https:' || !allowedHosts.includes(parsedUrl.hostname)) {
-      throw new AppError(
-        400,
-        'INVALID_IMAGE_HOST',
-        'Image URL must be hosted on Firebase Storage.'
-      );
+      throw new AppError(400, 'INVALID_IMAGE_HOST', 'Uploaded images must be hosted on Firebase Storage.');
     }
 
-    if (configuredBucket && !img.url.includes(encodeURIComponent(configuredBucket)) && !img.url.includes(configuredBucket)) {
-      throw new AppError(
-        400,
-        'INVALID_IMAGE_BUCKET',
-        'Image URL does not match the configured Firebase Storage bucket.'
-      );
+    if (
+      configuredBucket &&
+      !rawUrl.includes(encodeURIComponent(configuredBucket)) &&
+      !rawUrl.includes(configuredBucket)
+    ) {
+      throw new AppError(400, 'INVALID_IMAGE_BUCKET', 'Image URL does not match configured Firebase Storage bucket.');
     }
 
-    return {
-      url: img.url.trim(),
-      path: cleanPath,
-      alt: sanitizeText(img.alt || 'Agricultural listing image').slice(0, 140),
-    };
+    if (rawPath) {
+      if (!rawPath.startsWith(`${allowedFolder}/`) || rawPath.includes('..')) {
+        throw new AppError(
+          400,
+          'INVALID_IMAGE_PATH',
+          `Image storage path must start with "${allowedFolder}/".`
+        );
+      }
+    }
+
+    return { url: rawUrl, path: rawPath, alt };
   });
 }
 
-/**
- * Validates an optional single avatar URL/path owned by the authenticated user.
- */
-export function validateOwnedAvatarUrl(photoURL, uid, configuredBucket = '') {
-  if (photoURL === null || photoURL === '') return null;
-  let parsedUrl;
-  try {
-    parsedUrl = new URL(photoURL);
-  } catch {
-    throw new AppError(400, 'INVALID_AVATAR_URL', 'Profile image URL must be a valid HTTPS URL.');
-  }
-
-  const allowedHosts = ['firebasestorage.googleapis.com', 'storage.googleapis.com'];
-  if (parsedUrl.protocol !== 'https:' || !allowedHosts.includes(parsedUrl.hostname)) {
-    throw new AppError(400, 'INVALID_AVATAR_HOST', 'Profile image must be hosted on Firebase Storage.');
-  }
-
-  const decodedPathname = decodeURIComponent(parsedUrl.pathname);
-  if (!decodedPathname.includes(`profiles/${uid}/`)) {
-    throw new AppError(400, 'INVALID_AVATAR_PATH', 'Profile image must belong to your own storage folder.');
-  }
-
-  if (configuredBucket && !photoURL.includes(encodeURIComponent(configuredBucket)) && !photoURL.includes(configuredBucket)) {
-    throw new AppError(400, 'INVALID_AVATAR_BUCKET', 'Profile image does not match configured Storage bucket.');
-  }
-
-  return photoURL.trim();
-}
-
-/**
- * Converts Firestore Timestamp fields recursively to ISO strings for clean JSON responses.
- */
 export function serializeFirestoreData(data) {
   if (data === null || data === undefined) return data;
   if (typeof data?.toDate === 'function') {

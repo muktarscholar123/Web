@@ -1,73 +1,101 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Loader2, MessageCircle } from 'lucide-react';
 import Button from '../common/Button';
 import FormField from '../common/FormField';
 import FormNotice from './FormNotice';
-import { COMMODITIES } from '../../data/commodities';
-import { validateQuoteForm } from '../../utils/validation';
+import { useSiteData } from '../../context/SiteDataContext';
+import { companyApi } from '../../services/api';
+import { isValidEmail, validatePositiveQuantity } from '../../utils/validation';
+import { buildWhatsAppLink } from '../../utils/whatsapp';
 
 const FIELD_ORDER = [
   'fullName',
   'email',
   'phone',
-  'commodity',
+  'itemRequested',
   'quantity',
   'unit',
   'deliveryLocation',
 ];
 
-const OTHER_COMMODITY_OPTION = 'Other agricultural commodity (specify in notes)';
+const OTHER_OPTION = 'Other agricultural product or service (specify in requirements)';
 
-function createInitialValues(preselectedCommodity = '') {
+function createInitialValues(preselected = '') {
   return {
     fullName: '',
-    company: '',
+    organization: '',
     email: '',
     phone: '',
-    commodity: preselectedCommodity || '',
+    itemRequested: preselected || '',
     quantity: '',
     unit: 'Metric Tons',
     deliveryLocation: '',
-    notes: '',
+    preferredTimeframe: '',
+    additionalRequirements: '',
   };
 }
 
 export default function QuoteRequestForm({ initialCommodity = '' }) {
+  const { products, services, siteContent } = useSiteData();
   const [values, setValues] = useState(() => createInitialValues(initialCommodity));
   const [errors, setErrors] = useState({});
-  const [validatedDemo, setValidatedDemo] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [result, setResult] = useState(null); // { type: 'saved' | 'offline' | 'error', referenceNumber?, item?, message }
 
   const fieldRefs = useRef({});
-  const validatedNoticeRef = useRef(null);
+  const statusRef = useRef(null);
 
   useEffect(() => {
     if (initialCommodity) {
-      setValues((prev) => ({ ...prev, commodity: initialCommodity }));
+      setValues((prev) => ({ ...prev, itemRequested: initialCommodity }));
       setErrors((prev) => {
-        if (!prev.commodity) return prev;
+        if (!prev.itemRequested) return prev;
         const next = { ...prev };
-        delete next.commodity;
+        delete next.itemRequested;
         return next;
       });
     }
   }, [initialCommodity]);
 
-  const commodityOptions = useMemo(() => {
-    const names = COMMODITIES.map((item) => item.name);
-    if (
-      initialCommodity &&
-      !names.includes(initialCommodity) &&
-      initialCommodity !== OTHER_COMMODITY_OPTION
-    ) {
-      return [initialCommodity, ...names, OTHER_COMMODITY_OPTION];
+  const itemOptions = useMemo(() => {
+    const productNames = products.map((p) => p.name);
+    const serviceNames = services.map((s) => s.name);
+    const combined = Array.from(new Set([...productNames, ...serviceNames]));
+    if (initialCommodity && !combined.includes(initialCommodity) && initialCommodity !== OTHER_OPTION) {
+      return [initialCommodity, ...combined, OTHER_OPTION];
     }
-    return [...names, OTHER_COMMODITY_OPTION];
-  }, [initialCommodity]);
+    return [...combined, OTHER_OPTION];
+  }, [products, services, initialCommodity]);
+
+  function validate(data) {
+    const next = {};
+    if (!data.fullName.trim()) next.fullName = 'Please enter your full name.';
+    if (!data.email.trim()) {
+      next.email = 'Please enter your email address.';
+    } else if (!isValidEmail(data.email)) {
+      next.email = 'Please enter a valid email address (e.g. name@company.com).';
+    }
+    if (!data.phone.trim()) {
+      next.phone = 'Please enter a contact phone number.';
+    } else if (data.phone.replace(/\D/g, '').length < 7) {
+      next.phone = 'Please enter a phone number with at least 7 digits.';
+    }
+    if (!data.itemRequested.trim()) {
+      next.itemRequested = 'Please select the product or service requested.';
+    }
+    const qtyError = validatePositiveQuantity(data.quantity);
+    if (qtyError) next.quantity = qtyError;
+    if (!data.unit.trim()) next.unit = 'Please choose a unit of measurement.';
+    if (!data.deliveryLocation.trim()) {
+      next.deliveryLocation = 'Please enter your delivery or service location.';
+    }
+    return next;
+  }
 
   function handleChange(event) {
     const { name, value } = event.target;
     setValues((prev) => ({ ...prev, [name]: value }));
-    setValidatedDemo(false);
-
+    setResult(null);
     if (errors[name]) {
       setErrors((prev) => {
         const next = { ...prev };
@@ -77,50 +105,90 @@ export default function QuoteRequestForm({ initialCommodity = '' }) {
     }
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
-    const validationErrors = validateQuoteForm(values);
+    if (submitting) return;
 
+    const validationErrors = validate(values);
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
-      setValidatedDemo(false);
-
-      const firstInvalidField = FIELD_ORDER.find((field) => validationErrors[field]);
-      if (firstInvalidField && fieldRefs.current[firstInvalidField]) {
-        fieldRefs.current[firstInvalidField].focus();
-      }
+      setResult(null);
+      const firstInvalid = FIELD_ORDER.find((field) => validationErrors[field]);
+      if (firstInvalid) fieldRefs.current[firstInvalid]?.focus();
       return;
     }
 
     setErrors({});
-    setValidatedDemo(true);
-    setTimeout(() => {
-      validatedNoticeRef.current?.focus();
-    }, 0);
+    setSubmitting(true);
+    setResult(null);
+
+    try {
+      const response = await companyApi.submitQuote({
+        fullName: values.fullName.trim(),
+        organization: values.organization.trim(),
+        email: values.email.trim(),
+        phone: values.phone.trim(),
+        itemRequested: values.itemRequested.trim(),
+        quantity: Number(values.quantity),
+        unit: values.unit.trim(),
+        deliveryLocation: values.deliveryLocation.trim(),
+        preferredTimeframe: values.preferredTimeframe.trim(),
+        additionalRequirements: values.additionalRequirements.trim(),
+      });
+
+      const refNum = response.data?.referenceNumber;
+      const requestedItem = values.itemRequested.trim();
+      setResult({
+        type: 'saved',
+        referenceNumber: refNum,
+        item: requestedItem,
+        message: `Your quotation request has been submitted securely to MUKSAFAL Agric & Trading.`,
+      });
+      setValues(createInitialValues(''));
+    } catch (err) {
+      if (err.code === 'NETWORK_ERROR' || err.code === 'FIREBASE_NOT_CONFIGURED') {
+        setResult({
+          type: 'offline',
+          message:
+            'Your quotation details passed frontend validation, but could not be saved because the Express backend or Firebase credentials are not configured in this local environment yet.',
+        });
+      } else {
+        setResult({
+          type: 'error',
+          message: err.message || 'Unable to submit your quotation request. Please try again.',
+        });
+      }
+    } finally {
+      setSubmitting(false);
+      setTimeout(() => statusRef.current?.focus(), 0);
+    }
   }
 
   function handleReset() {
     setValues(createInitialValues(''));
     setErrors({});
-    setValidatedDemo(false);
+    setResult(null);
   }
+
+  const followUpWhatsApp =
+    result?.type === 'saved'
+      ? buildWhatsAppLink(siteContent.contact?.whatsappNumber, {
+          type: 'quote',
+          itemName: result.item,
+          referenceNumber: result.referenceNumber,
+        })
+      : null;
 
   const errorEntries = Object.entries(errors);
 
   return (
     <div className="form-card">
-      <FormNotice variant="demo" title="Frontend demonstration only">
-        This quote form validates your entries in your browser to demonstrate the enquiry
-        workflow. It is not connected to an email or backend service, and no information is
-        sent or stored.
-      </FormNotice>
-
       {errorEntries.length > 0 ? (
         <FormNotice
           variant="error"
           title={`Please check ${errorEntries.length} required ${
             errorEntries.length === 1 ? 'field' : 'fields'
-          } before continuing:`}
+          } before submitting:`}
         >
           <ul className="form-notice__list">
             {errorEntries.map(([field, message]) => (
@@ -130,17 +198,47 @@ export default function QuoteRequestForm({ initialCommodity = '' }) {
         </FormNotice>
       ) : null}
 
-      {validatedDemo ? (
-        <div ref={validatedNoticeRef} tabIndex={-1}>
-          <FormNotice variant="validated" title="Frontend validation passed (Demo only)">
-            The form has passed frontend validation in this demo. Your quote enquiry has{' '}
-            <strong>not</strong> been sent, emailed, or saved because no submission service
-            has been connected yet.
+      {result ? (
+        <div ref={statusRef} tabIndex={-1}>
+          <FormNotice
+            variant={
+              result.type === 'saved' ? 'validated' : result.type === 'offline' ? 'demo' : 'error'
+            }
+            title={
+              result.type === 'saved'
+                ? 'Quotation Request Received'
+                : result.type === 'offline'
+                  ? 'Validation Passed — Backend Not Connected'
+                  : 'Unable to Submit Quotation Request'
+            }
+          >
+            <p className="mb-1">{result.message}</p>
+            {result.referenceNumber ? (
+              <p className="mt-2 font-semibold">
+                Reference Number:{' '}
+                <span className="rounded bg-white px-2 py-0.5 font-mono text-brand-forest">
+                  {result.referenceNumber}
+                </span>
+              </p>
+            ) : null}
+            {followUpWhatsApp ? (
+              <div className="mt-3">
+                <a
+                  href={followUpWhatsApp}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn--outline btn--small"
+                >
+                  <MessageCircle size={15} aria-hidden="true" />
+                  <span>Follow up on WhatsApp</span>
+                </a>
+              </div>
+            ) : null}
           </FormNotice>
         </div>
       ) : null}
 
-      <form onSubmit={handleSubmit} noValidate aria-label="Request a quote form">
+      <form onSubmit={handleSubmit} noValidate aria-label="Request a quotation form">
         <div className="form-grid form-grid--two">
           <FormField id="quote-fullName" label="Full Name" required error={errors.fullName}>
             <input
@@ -158,19 +256,18 @@ export default function QuoteRequestForm({ initialCommodity = '' }) {
                 errors.fullName ? 'form-field__control--error' : ''
               }`}
               aria-invalid={Boolean(errors.fullName)}
-              aria-describedby={errors.fullName ? 'quote-fullName-error' : undefined}
             />
           </FormField>
 
-          <FormField id="quote-company" label="Company / Organisation" optional>
+          <FormField id="quote-organization" label="Business / Organisation Name" optional>
             <input
-              id="quote-company"
-              name="company"
+              id="quote-organization"
+              name="organization"
               type="text"
               autoComplete="organization"
-              value={values.company}
+              value={values.organization}
               onChange={handleChange}
-              placeholder="Business or organisation name"
+              placeholder="Company or organisation name"
               className="form-field__control"
             />
           </FormField>
@@ -187,11 +284,8 @@ export default function QuoteRequestForm({ initialCommodity = '' }) {
               value={values.email}
               onChange={handleChange}
               placeholder="name@company.com"
-              className={`form-field__control ${
-                errors.email ? 'form-field__control--error' : ''
-              }`}
+              className={`form-field__control ${errors.email ? 'form-field__control--error' : ''}`}
               aria-invalid={Boolean(errors.email)}
-              aria-describedby={errors.email ? 'quote-email-error' : undefined}
             />
           </FormField>
 
@@ -207,42 +301,34 @@ export default function QuoteRequestForm({ initialCommodity = '' }) {
               value={values.phone}
               onChange={handleChange}
               placeholder="Include country or area code"
-              className={`form-field__control ${
-                errors.phone ? 'form-field__control--error' : ''
-              }`}
+              className={`form-field__control ${errors.phone ? 'form-field__control--error' : ''}`}
               aria-invalid={Boolean(errors.phone)}
-              aria-describedby={errors.phone ? 'quote-phone-error' : undefined}
             />
           </FormField>
 
           <FormField
             id="quote-commodity"
-            label="Commodity"
+            label="Product or Service Requested"
             required
             fullWidth
-            helperText="Preselected automatically when opened from a commodity card. You may change this selection at any time."
-            error={errors.commodity}
+            helperText="Automatically selected when opened from a product or service page. You may change it anytime."
+            error={errors.itemRequested}
           >
             <select
               ref={(el) => {
-                fieldRefs.current.commodity = el;
+                fieldRefs.current.itemRequested = el;
               }}
               id="quote-commodity"
-              name="commodity"
-              value={values.commodity}
+              name="itemRequested"
+              value={values.itemRequested}
               onChange={handleChange}
               className={`form-field__control ${
-                errors.commodity ? 'form-field__control--error' : ''
+                errors.itemRequested ? 'form-field__control--error' : ''
               }`}
-              aria-invalid={Boolean(errors.commodity)}
-              aria-describedby={
-                errors.commodity
-                  ? 'quote-commodity-helper quote-commodity-error'
-                  : 'quote-commodity-helper'
-              }
+              aria-invalid={Boolean(errors.itemRequested)}
             >
-              <option value="">Select a commodity...</option>
-              {commodityOptions.map((option) => (
+              <option value="">Select a MUKSAFAL product or service...</option>
+              {itemOptions.map((option) => (
                 <option key={option} value={option}>
                   {option}
                 </option>
@@ -252,9 +338,9 @@ export default function QuoteRequestForm({ initialCommodity = '' }) {
 
           <FormField
             id="quote-quantity"
-            label="Estimated Quantity"
+            label="Quantity Required"
             required
-            helperText="Enter a positive number greater than zero."
+            helperText="Enter a positive numeric quantity."
             error={errors.quantity}
           >
             <input
@@ -272,15 +358,10 @@ export default function QuoteRequestForm({ initialCommodity = '' }) {
                 errors.quantity ? 'form-field__control--error' : ''
               }`}
               aria-invalid={Boolean(errors.quantity)}
-              aria-describedby={
-                errors.quantity
-                  ? 'quote-quantity-helper quote-quantity-error'
-                  : 'quote-quantity-helper'
-              }
             />
           </FormField>
 
-          <FormField id="quote-unit" label="Quantity Unit" required error={errors.unit}>
+          <FormField id="quote-unit" label="Unit of Measurement" required error={errors.unit}>
             <select
               ref={(el) => {
                 fieldRefs.current.unit = el;
@@ -289,22 +370,20 @@ export default function QuoteRequestForm({ initialCommodity = '' }) {
               name="unit"
               value={values.unit}
               onChange={handleChange}
-              className={`form-field__control ${
-                errors.unit ? 'form-field__control--error' : ''
-              }`}
+              className={`form-field__control ${errors.unit ? 'form-field__control--error' : ''}`}
               aria-invalid={Boolean(errors.unit)}
-              aria-describedby={errors.unit ? 'quote-unit-error' : undefined}
             >
               <option value="Metric Tons">Metric Tons</option>
-              <option value="Bags">Bags</option>
+              <option value="Bags">Bags (50 kg / 100 kg)</option>
+              <option value="Kilograms">Kilograms</option>
+              <option value="Service / Project">Service / Project</option>
             </select>
           </FormField>
 
           <FormField
             id="quote-deliveryLocation"
-            label="Delivery Location"
+            label="Delivery or Service Location"
             required
-            fullWidth
             error={errors.deliveryLocation}
           >
             <input
@@ -316,41 +395,62 @@ export default function QuoteRequestForm({ initialCommodity = '' }) {
               type="text"
               value={values.deliveryLocation}
               onChange={handleChange}
-              placeholder="City, state, port, or warehouse destination"
+              placeholder="City, state, port, or warehouse"
               className={`form-field__control ${
                 errors.deliveryLocation ? 'form-field__control--error' : ''
               }`}
               aria-invalid={Boolean(errors.deliveryLocation)}
-              aria-describedby={
-                errors.deliveryLocation ? 'quote-deliveryLocation-error' : undefined
-              }
+            />
+          </FormField>
+
+          <FormField id="quote-preferredTimeframe" label="Preferred Timeframe" optional>
+            <input
+              id="quote-preferredTimeframe"
+              name="preferredTimeframe"
+              type="text"
+              value={values.preferredTimeframe}
+              onChange={handleChange}
+              placeholder="e.g., Within 2 weeks or Next harvest window"
+              className="form-field__control"
             />
           </FormField>
 
           <FormField
             id="quote-notes"
-            label="Additional Notes"
+            label="Additional Requirements"
             optional
             fullWidth
-            helperText="Include preferred packaging, target grade/moisture requirements, or desired delivery timeline."
+            helperText="Include preferred packaging, grade/moisture specifications, or scheduling notes."
           >
             <textarea
               id="quote-notes"
-              name="notes"
-              value={values.notes}
+              name="additionalRequirements"
+              value={values.additionalRequirements}
               onChange={handleChange}
-              placeholder="Share any additional specifications or delivery preferences..."
+              placeholder="Share any additional product specifications or service expectations..."
               className="form-field__control"
-              aria-describedby="quote-notes-helper"
             />
           </FormField>
         </div>
 
         <div className="form-actions">
-          <Button type="submit" variant="primary" size="large">
-            Check Quote Details (Demo)
+          <Button type="submit" variant="primary" size="large" disabled={submitting}>
+            {submitting ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                <span>Submitting Request...</span>
+              </>
+            ) : (
+              'Submit Quotation Request'
+            )}
           </Button>
-          <Button type="button" variant="outline" size="medium" onClick={handleReset}>
+          <Button
+            type="button"
+            variant="outline"
+            size="medium"
+            onClick={handleReset}
+            disabled={submitting}
+          >
             Clear Form
           </Button>
         </div>

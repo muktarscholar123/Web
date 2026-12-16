@@ -1,71 +1,78 @@
 import { useLocation, useSearchParams } from 'react-router-dom';
-import { ArrowRight, ClipboardList, Mail, Phone } from 'lucide-react';
+import { ArrowRight, ClipboardList, Mail, MessageCircle, Phone } from 'lucide-react';
 import PageContainer from '../components/layout/PageContainer';
 import PageHeading from '../components/common/PageHeading';
 import Button from '../components/common/Button';
 import QuoteRequestForm from '../components/forms/QuoteRequestForm';
-import { COMPANY_INFO } from '../data/company';
+import { useSiteData } from '../context/SiteDataContext';
 import { usePageTitle } from '../utils/usePageTitle';
+import { buildWhatsAppLink, isConfirmedContactValue } from '../utils/whatsapp';
 
 export default function RequestQuote() {
-  usePageTitle('Request a Quote');
-
+  const { siteContent } = useSiteData();
   const location = useLocation();
   const [searchParams] = useSearchParams();
 
+  usePageTitle(
+    'Request a Quote',
+    'Submit a quotation request to MUKSAFAL Agric & Trading specifying your agricultural product or service, quantity, unit, and delivery location.'
+  );
+
   const initialCommodity =
-    location.state?.commodity || searchParams.get('commodity') || '';
+    location.state?.commodity ||
+    searchParams.get('commodity') ||
+    searchParams.get('item') ||
+    '';
+
+  const contact = siteContent.contact || {};
+  const whatsappUrl = buildWhatsAppLink(contact.whatsappNumber, {
+    type: 'quote',
+    itemName: initialCommodity,
+  });
 
   return (
     <>
       <PageHeading
-        eyebrow="Commercial Enquiries"
+        eyebrow="Commercial Quotations"
         title="Request a Quote"
-        intro="Prepare your commodity sourcing enquiry by specifying your target commodity, estimated quantity, unit, and delivery location."
+        intro="Provide your product or service requirements, estimated quantity, delivery destination, and preferred timeframe to receive a direct quotation from MUKSAFAL Agric & Trading."
       />
 
-      <section className="section" aria-label="Quote enquiry form and guidance">
+      <section className="section" aria-label="Quotation request form and guidance">
         <PageContainer className="two-col-layout">
           <QuoteRequestForm initialCommodity={initialCommodity} />
 
-          <aside className="side-panel" aria-label="Quote preparation guidance">
+          <aside className="side-panel" aria-label="Quotation guidance">
             <div>
               <span className="section-eyebrow">Helpful Details</span>
-              <h2 style={{ fontSize: '1.35rem' }}>What to Include in a Quote Enquiry</h2>
+              <h2 style={{ fontSize: '1.35rem' }}>What to Include</h2>
               <ul className="info-list">
-                <li>Select the target commodity or choose “Other” and describe it in notes.</li>
-                <li>Provide your estimated quantity in metric tons or standard bags.</li>
-                <li>Specify your preferred delivery destination or receiving port.</li>
-                <li>Add any preferred packaging, grade, or delivery window details in notes.</li>
+                <li>Select the MUKSAFAL product or service you require.</li>
+                <li>Specify your estimated quantity and unit of measurement.</li>
+                <li>Include your delivery location and preferred timeframe.</li>
+                <li>Add packaging, moisture, or grading notes in additional requirements.</li>
               </ul>
             </div>
 
-            <div
-              style={{
-                paddingTop: '1.25rem',
-                borderTop: '1px solid var(--color-border)',
-              }}
-            >
-              <h3 style={{ fontSize: '1.1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <div className="border-t border-brand-border pt-5">
+              <h3 className="flex items-center gap-2 text-base font-bold text-brand-forest">
                 <ClipboardList size={18} aria-hidden="true" />
-                <span>Direct Contact Placeholders</span>
+                <span>Direct Company Contact</span>
               </h3>
-              <p style={{ fontSize: '0.875rem', color: 'var(--color-text-muted)' }}>
-                Because this frontend demo does not transmit enquiries, verified company
-                contact details will be published below once confirmed by MUKSAFAL Agric
-                &amp; Trading.
-              </p>
-
-              <ul className="contact-detail-list">
+              <ul className="contact-detail-list mt-3">
                 <li className="contact-detail-item">
                   <span className="contact-detail-item__icon" aria-hidden="true">
                     <Phone size={18} />
                   </span>
                   <div>
                     <span className="contact-detail-item__label">Phone</span>
-                    <span className="contact-detail-item__value">
-                      {COMPANY_INFO.contact.phone}
-                    </span>
+                    {isConfirmedContactValue(contact.phone) ? (
+                      <a href={`tel:${contact.phone}`} className="contact-detail-item__value">
+                        {contact.phone}
+                      </a>
+                    ) : (
+                      <span className="contact-detail-item__value">{contact.phone}</span>
+                    )}
                   </div>
                 </li>
                 <li className="contact-detail-item">
@@ -74,17 +81,34 @@ export default function RequestQuote() {
                   </span>
                   <div>
                     <span className="contact-detail-item__label">Email</span>
-                    <span className="contact-detail-item__value">
-                      {COMPANY_INFO.contact.email}
-                    </span>
+                    {isConfirmedContactValue(contact.email) ? (
+                      <a href={`mailto:${contact.email}`} className="contact-detail-item__value">
+                        {contact.email}
+                      </a>
+                    ) : (
+                      <span className="contact-detail-item__value">{contact.email}</span>
+                    )}
                   </div>
                 </li>
               </ul>
+              {whatsappUrl ? (
+                <div className="mt-4">
+                  <a
+                    href={whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn btn--secondary btn--small btn--full"
+                  >
+                    <MessageCircle size={15} aria-hidden="true" />
+                    <span>Discuss via WhatsApp</span>
+                  </a>
+                </div>
+              ) : null}
             </div>
 
             <div>
-              <Button to="/commodities" variant="outline" size="small" fullWidth>
-                Browse Sample Commodities
+              <Button to="/products" variant="outline" size="small" fullWidth>
+                Browse Our Products
                 <ArrowRight size={15} aria-hidden="true" />
               </Button>
             </div>

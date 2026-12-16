@@ -1,13 +1,12 @@
 import { FieldValue, getDb } from '../config/firebaseAdmin.js';
 
-export async function recordAdminAction({
+export async function recordAdminLog({
   adminId,
   adminEmail,
   action,
   targetCollection,
   targetId,
-  reason,
-  metadata = {},
+  summary,
 }) {
   const db = getDb();
   const ref = db.collection('adminLogs').doc();
@@ -18,8 +17,7 @@ export async function recordAdminAction({
     action,
     targetCollection,
     targetId,
-    reason,
-    metadata,
+    summary,
     createdAt: FieldValue.serverTimestamp(),
   });
   return ref.id;
