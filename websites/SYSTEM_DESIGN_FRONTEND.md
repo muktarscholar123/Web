@@ -1,6 +1,6 @@
 # Frontend System Design (Phase 1 Baseline)
 
-> **v2.0 Platform Update (16 December 2026):** Phase 1 corporate routes are preserved. For the v2.0 full-stack architecture using **React + Vite + Tailwind CSS**, **Node.js + Express.js**, and **Firebase**, see [`SYSTEM_ARCHITECTURE.md`](./SYSTEM_ARCHITECTURE.md) and [`API_AND_BACKEND_DESIGN.md`](./API_AND_BACKEND_DESIGN.md).
+> **v3.0 Platform Update (16 December 2026):** Phase 1 corporate routes are preserved and extended with Product Details, Service Details, and a private staff Administrator Dashboard using **React + Vite + Tailwind CSS**, **Node.js + Express.js**, and **Firebase**. See [`SYSTEM_ARCHITECTURE.md`](./SYSTEM_ARCHITECTURE.md) and [`API_AND_BACKEND_DESIGN.md`](./API_AND_BACKEND_DESIGN.md).
 
 ## 1. Overview
 The system is a client-side website. A visitor opens the site in a browser, navigates between public pages, views static/sample commodity information, and interacts with forms that run validation locally.

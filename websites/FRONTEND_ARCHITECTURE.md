@@ -1,6 +1,6 @@
 # Frontend Architecture
 
-> **v2.0 Platform Update (16 December 2026):** The frontend now integrates **Tailwind CSS** alongside the existing corporate CSS design tokens and connects to the separate **Node.js + Express.js** backend and **Firebase Web SDK** (Auth + Storage) for the Open Agricultural Marketplace. See [`SYSTEM_ARCHITECTURE.md`](./SYSTEM_ARCHITECTURE.md) for the complete v2.0 directory structure.
+> **v3.0 Platform Update (16 December 2026):** The frontend integrates **Tailwind CSS** alongside the existing corporate CSS design tokens and connects to the separate **Node.js + Express.js** backend and **Firebase Web SDK** (admin-only Auth + admin Storage uploads) for the MUKSAFAL company website and private administrator dashboard. See [`SYSTEM_ARCHITECTURE.md`](./SYSTEM_ARCHITECTURE.md) for the complete v3.0 directory structure.
 
 ## 1. Recommended stack
 - React
@@ -8,7 +8,7 @@
 - Tailwind CSS (alongside preserved corporate CSS modules/tokens)
 - React Router
 - Lucide React
-- Firebase Web SDK (`firebase/auth`, `firebase/storage`) for marketplace authentication and media uploads
+- Firebase Web SDK (`firebase/auth`, `firebase/storage`) for private administrator login and product/service image uploads
 
 ## 2. Suggested project structure
 

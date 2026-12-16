@@ -1,120 +1,70 @@
 # Authentication and Security Design
 
-**Project:** MUKSAFAL Agric & Trading Platform  
-**Version:** 2.0  
+**Project:** MUKSAFAL Agric & Trading Company Website  
+**Version:** 3.0  
 **Date:** 16 December 2026
 
 ---
 
-## 1. Security Architecture Principles
+## 1. Security Model Overview
 
-1. **Zero Trust of Frontend Claims:** The backend never trusts `uid`, `sellerId`, `role`, `isAdmin`, or `accountStatus` supplied in request bodies, query parameters, or headers. Identity and privileges are derived exclusively from Firebase Admin SDK token verification and server-side Firestore reads.
-2. **Strict Secret Isolation:** Firebase Admin SDK service account credentials (`FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`) exist solely in `backend/.env` (excluded from Git) and are never referenced in Vite/React frontend code.
-3. **Defence in Depth:** Access controls are enforced at **two independent layers**:
-   - **Backend Express Middleware** (`verifyToken`, `requireActiveUser`, `requireAdmin`)
-   - **Firebase Declarative Security Rules** (`firestore.rules` and `storage.rules`)
-4. **Input Validation & Sanitisation:** Every Express route validates payloads against strict allow-listed schemas, rejects unexpected privileged fields, strips HTML/script tags, and bounds string lengths and numeric ranges.
+Because MUKSAFAL Agric & Trading is a **company website** (not an open marketplace):
+- **No public user registration or customer login exists.**
+- **Firebase Authentication** is used **exclusively** for authorised MUKSAFAL staff administrators signing into `/admin/login`.
+- **Authorisation is verified strictly server-side:** Express middleware calls `admin.auth().verifyIdToken(token, true)` via Firebase Admin SDK and checks the server-assigned custom claim `decodedToken.admin === true`. Frontend-supplied roles or headers are never trusted.
+- **Zero Secret Leakage:** Firebase service account credentials live solely in `backend/.env` (never in frontend code or Git).
 
 ---
 
-## 2. Authentication Flow (Firebase Authentication + Express)
+## 2. Provisioning Administrator Accounts
 
-1. **Registration (`/register`):**
-   - Frontend calls `createUserWithEmailAndPassword(auth, email, password)` via Firebase Web SDK.
-   - Frontend obtains ID token (`user.getIdToken()`) and calls `POST /api/users/profile/init` with `Authorization: Bearer <idToken>`.
-   - Express verifies the token via `admin.auth().verifyIdToken(token)` and creates `users/{uid}` with `role: "user"` and `accountStatus: "active"`.
-2. **Sign In (`/login`):**
-   - Frontend calls `signInWithEmailAndPassword(auth, email, password)`.
-   - `AuthContext` listens to `onAuthStateChanged`, fetches the authenticated user profile from `GET /api/users/me`, and retrieves ID token claims (`getIdTokenResult()`).
-3. **Protected Backend Requests:**
-   - Frontend API client attaches `Authorization: Bearer <freshIdToken>`.
-   - `verifyToken` middleware verifies the signature, expiration, audience, and revocation (`verifyIdToken(token, true)`).
-   - `requireActiveUser` checks `users/{uid}.accountStatus !== "suspended"`.
-   - `requireAdmin` verifies **both** `decodedToken.admin === true` AND `users/{uid}.role === "admin"`.
-4. **Granting Administrator Privileges:**
-   - Never exposed via public registration or profile endpoints.
-   - Granted strictly out-of-band via `backend/src/scripts/setAdminClaim.js` using Firebase Admin SDK (`admin.auth().setCustomUserClaims(uid, { admin: true })` + updating `users/{uid}.role = "admin"`).
+Authorised MUKSAFAL staff accounts are provisioned out-of-band by a project owner:
+1. Create the staff email/password user in Firebase Console -> Authentication -> Users.
+2. Grant the verified `admin: true` custom claim via `backend/src/scripts/setAdminClaim.js`:
+   ```bash
+   cd backend
+   node src/scripts/setAdminClaim.js --email staff@muksafal.com --admin true
+   ```
+3. The staff member signs in at `/admin/login`. Every `/api/admin/*` request attaches `Authorization: Bearer <freshIdToken>`.
 
 ---
 
 ## 3. Cloud Firestore Security Rules (`firebase/firestore.rules`)
-
-Even though sensitive mutations route through the Node.js Express API (which uses Firebase Admin SDK), Firestore Security Rules enforce strict least-privilege defaults against direct client access:
 
 ```javascript
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    function isOwner(uid) {
-      return isSignedIn() && request.auth.uid == uid;
-    }
-
     function isAdmin() {
-      return isSignedIn()
-        && request.auth.token.admin == true
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+      return request.auth != null && request.auth.token.admin == true;
     }
 
-    // USERS: private to owner and admin; users cannot escalate role or accountStatus
-    match /users/{userId} {
-      allow read: if isOwner(userId) || isAdmin();
-      allow create: if false; // Created via backend /api/users/profile/init
-      allow update: if isOwner(userId)
-        && !request.resource.data.diff(resource.data).affectedKeys()
-            .hasAny(['role', 'accountStatus', 'uid', 'createdAt']);
-      allow delete: if false;
+    // PRODUCTS: published MUKSAFAL products are public; all writes go through Express Admin API
+    match /products/{productId} {
+      allow read: if resource.data.isPublished == true || isAdmin();
+      allow write: if false;
     }
 
-    // CATEGORIES: publicly readable; admin-only writes via backend
-    match /categories/{categoryId} {
+    // SERVICES: published MUKSAFAL services are public; all writes go through Express Admin API
+    match /services/{serviceId} {
+      allow read: if resource.data.isPublished == true || isAdmin();
+      allow write: if false;
+    }
+
+    // SITE CONTENT: public company profile info; admin writes via Express Admin API
+    match /siteContent/{docId} {
       allow read: if true;
       allow write: if false;
     }
 
-    // LISTINGS: active listings are public; inactive/suspended readable only by owner or admin;
-    // all writes go through validated Express API endpoints
-    match /listings/{listingId} {
-      allow read: if resource.data.status == 'active'
-        || (isSignedIn() && resource.data.sellerId == request.auth.uid)
-        || isAdmin();
-      allow write: if false;
-    }
-
-    // ENQUIRIES: strictly private to buyer, seller, or admin
+    // ENQUIRIES: strictly private to verified MUKSAFAL admins; submitted via rate-limited Express API
     match /enquiries/{enquiryId} {
-      allow read: if isAdmin()
-        || (isSignedIn() && (
-          resource.data.sellerId == request.auth.uid ||
-          resource.data.buyerId == request.auth.uid
-        ));
+      allow read: if isAdmin();
       allow write: if false;
     }
 
-    // FAVOURITES: private to owning user
-    match /favourites/{favId} {
-      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow write: if false;
-    }
-
-    // REPORTS: visible to reporter or admin only
-    match /reports/{reportId} {
-      allow read: if isAdmin()
-        || (isSignedIn() && resource.data.reporterId == request.auth.uid);
-      allow write: if false;
-    }
-
-    // NOTIFICATIONS: private to recipient
-    match /notifications/{notificationId} {
-      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow write: if false;
-    }
-
-    // ADMIN LOGS: admin-read only; immutable writes exclusively from Firebase Admin SDK
+    // ADMIN LOGS: strictly private to verified MUKSAFAL admins; written only via Admin SDK
     match /adminLogs/{logId} {
       allow read: if isAdmin();
       allow write: if false;
@@ -127,46 +77,38 @@ service cloud.firestore {
 
 ## 4. Firebase Storage Security Rules (`firebase/storage.rules`)
 
-Restricts uploads to authenticated owners, enforces strict image MIME types (`image/jpeg`, `image/png`, `image/webp`), and enforces file size limits (`5 MB` for listing media, `2 MB` for profile avatars):
+Only verified MUKSAFAL administrators can upload or delete product and service images, restricted to JPEG, PNG, and WebP up to 5 MB:
 
 ```javascript
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
 
-    function isSignedIn() {
-      return request.auth != null;
+    function isAdmin() {
+      return request.auth != null && request.auth.token.admin == true;
     }
 
-    function isValidImageType() {
-      return request.resource.contentType in ['image/jpeg', 'image/png', 'image/webp'];
-    }
-
-    // Product & service listing images: public read, owner-scoped validated upload/delete
-    match /listings/{userId}/{listingId}/{fileName} {
-      allow read: if true;
-      allow write: if isSignedIn()
-        && request.auth.uid == userId
-        && request.resource != null
+    function isValidImage() {
+      return request.resource != null
         && request.resource.size <= 5 * 1024 * 1024
-        && isValidImageType();
-      allow delete: if isSignedIn()
-        && (request.auth.uid == userId || request.auth.token.admin == true);
+        && request.resource.contentType in ['image/jpeg', 'image/png', 'image/webp'];
     }
 
-    // User profile pictures: public read (for seller cards), owner-scoped upload max 2 MB
-    match /profiles/{userId}/{fileName} {
+    // MUKSAFAL product images
+    match /products/{productId}/{fileName} {
       allow read: if true;
-      allow write: if isSignedIn()
-        && request.auth.uid == userId
-        && request.resource != null
-        && request.resource.size <= 2 * 1024 * 1024
-        && isValidImageType();
-      allow delete: if isSignedIn()
-        && (request.auth.uid == userId || request.auth.token.admin == true);
+      allow write: if isAdmin() && isValidImage();
+      allow delete: if isAdmin();
     }
 
-    // Deny everything else by default
+    // MUKSAFAL service images
+    match /services/{serviceId}/{fileName} {
+      allow read: if true;
+      allow write: if isAdmin() && isValidImage();
+      allow delete: if isAdmin();
+    }
+
+    // Deny all other paths
     match /{allPaths=**} {
       allow read, write: if false;
     }
@@ -176,11 +118,10 @@ service firebase.storage {
 
 ---
 
-## 5. Additional Backend Hardening Controls
-
-- **HTTP Security Headers:** `helmet()` enabled on Express.
-- **Strict CORS Policy:** Allow only configured frontend origins (`CORS_ORIGIN`).
-- **Rate Limiting:** `express-rate-limit` applied globally (e.g., 120 req/min) with stricter limits on enquiries, reports, and auth profile initialization (e.g., 20 req/15 min).
-- **Body Size Caps:** `express.json({ limit: '100kb' })` to prevent payload abuse.
-- **Storage URL Validation:** Backend verifies that listing/profile image `path` values start with `listings/${req.user.uid}/` or `profiles/${req.user.uid}/` and URLs belong to the configured Firebase Storage bucket.
-- **Safe Error Responses:** Never leak stack traces, internal Firestore queries, or Firebase Admin credential details in production responses.
+## 5. Backend Express Hardening
+- `helmet()` security headers on every response.
+- Strict CORS allow-listing (`CORS_ORIGIN`).
+- Rate limiting: global API limiter + stricter limiter (`20 requests / 15 min` per IP) on `POST /api/enquiries` to prevent form spam.
+- Strict JSON body cap (`100kb`).
+- Zod schema validation (`.strict()`) and HTML tag stripping on all user and admin inputs.
+- Storage path/URL verification on product & service image updates.

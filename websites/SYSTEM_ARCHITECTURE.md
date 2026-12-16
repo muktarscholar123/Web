@@ -1,153 +1,133 @@
 # System Architecture
 
-**Project:** MUKSAFAL Agric & Trading Platform  
-**Version:** 2.0  
+**Project:** MUKSAFAL Agric & Trading Company Website  
+**Version:** 3.0  
 **Date:** 16 December 2026
 
 ---
 
-## 1. Architectural Overview
+## 1. High-Level Architecture
 
-The platform follows a clean **three-tier decoupled architecture** combining:
-1. **React + Vite + Tailwind CSS Frontend (SPA)** — Renders the preserved MUKSAFAL corporate website and the integrated Open Agricultural Marketplace.
-2. **Separate Node.js + Express.js REST API (`backend/`)** — Handles input validation, business rules, immediate listing publication, enquiry processing, reporting, notifications, and privileged moderation using the **Firebase Admin SDK**.
-3. **Firebase Managed Services** — Provides Authentication, Cloud Firestore, Firebase Storage, and declarative Security Rules.
+The platform is a streamlined **corporate showcase website + private staff CMS/admin dashboard** built on three cleanly separated layers:
 
 ```text
 +-------------------------------------------------------------------+
-|                     Browser (Mobile / Desktop)                    |
-|                                                                   |
-|  React.js + Vite + Tailwind CSS + React Router + Lucide React     |
+|                   Browser (Mobile / Tablet / Desktop)             |
+|   React.js + Vite + Tailwind CSS + React Router + Lucide React    |
 |  +-----------------------------+  +----------------------------+  |
-|  | Corporate Website (Phase 1) |  | Open Marketplace (Phase 2) |  |
-|  | Home, About, Services,      |  | Browse, Listing Details,   |  |
-|  | Commodities, Quote, Contact |  | Publish, Seller Dashboard, |  |
-|  +-----------------------------+  | Favourites, Admin Panel    |  |
-|                                   +----------------------------+  |
-|                |                                  |               |
-|    Firebase Web SDK (Auth +            HTTPS REST (Bearer Firebase|
-|    Validated Storage Uploads)          ID Token)                  |
-+----------------|----------------------------------|---------------+
-                 |                                  |
-                 v                                  v
-+--------------------------------+   +------------------------------+
-|       Firebase Platform        |   |   Separate Backend Server    |
-|                                |   |   (backend/ — Node.js +      |
-|  - Firebase Authentication     |<--|    Express.js)               |
-|  - Cloud Firestore (8 colls)   |   |  - verifyFirebaseToken mw    |
-|  - Firebase Storage            |   |  - requireAdmin mw           |
-|  - Firestore Security Rules    |   |  - Schema validation & XSS   |
-|  - Storage Security Rules      |   |    sanitisation              |
-|                                |   |  - Firebase Admin SDK        |
-+--------------------------------+   +------------------------------+
+|  | Public Company Website (8)  |  | Private Admin Area         |  |
+|  | Home, About, Products,      |  | /admin/login               |  |
+|  | Product Details, Services,  |  | /admin (Products, Services,|  |
+|  | Service Details, Quote,     |  | Enquiries, Site Content)   |  |
+|  | Contact                     |  +----------------------------+  |
+|  +-----------------------------+                 |                |
+|                |                   Firebase Auth (Admin Sign-In)  |
+|     Public HTTPS REST API          + Admin Storage Uploads        |
+|                |                   + Bearer Firebase ID Token     |
++----------------|---------------------------------|----------------+
+                 v                                 v
++-----------------------------------+   +---------------------------+
+|    Separate Backend Server        |   |     Firebase Platform     |
+|    (backend/ — Node.js + Express) |   |                           |
+|  - Public read endpoints          |-->| - Firebase Authentication |
+|  - Validated enquiry intake       |   |   (Admin staff only)      |
+|  - verifyAdminToken middleware    |   | - Cloud Firestore         |
+|  - Zod validation & sanitisation  |   |   (products, services,    |
+|  - Firebase Admin SDK             |   |    enquiries, siteContent,|
+|  - Helmet, CORS, Rate Limiting    |   |    adminLogs)             |
++-----------------------------------+   | - Firebase Storage        |
+                                        |   (products/, services/)  |
+                                        | - Security Rules          |
+                                        +---------------------------+
 ```
 
 ---
 
-## 2. Responsibility Boundaries
+## 2. Responsibility Separation
 
 ### 2.1 Frontend (React + Vite + Tailwind CSS)
-- Renders corporate pages and marketplace views cleanly with shared layout components.
-- Uses **Firebase Web SDK** solely for:
-  - User sign-up, sign-in, sign-out, and password reset (`firebase/auth`).
-  - Obtaining fresh Firebase ID tokens (`user.getIdToken()`) to attach as `Authorization: Bearer <token>` on Express API requests.
-  - Uploading validated images directly to user-scoped Firebase Storage paths (`listings/{uid}/...`, `profiles/{uid}/...`) guarded by Storage Security Rules (or via backend-validated media metadata).
-- Communicates with the Express REST API for all marketplace mutations and protected reads so server-side validation, sanitisation, ownership checks, notifications, and audit logging are consistently enforced.
+- Renders all 8 public company pages cleanly using the preserved MUKSAFAL brand tokens (`#1B4332`, `#2D6A4F`, `#E9C46A`, `#F8F9FA`) and existing corporate components, augmented with Tailwind CSS for new detail views and the private admin dashboard.
+- Fetches published products, services, and company content from the Express REST API (with automatic graceful fallback to local bundled data when the backend/Firebase is unconfigured in local preview).
+- Submits customer product enquiries, service enquiries, quote requests, and general contact messages to `POST /api/enquiries`.
+- Uses Firebase Web SDK (`firebase/auth`, `firebase/storage`) **solely for authorised administrator sign-in and admin image uploads**.
 
 ### 2.2 Separate Backend Application (`backend/` — Node.js + Express.js)
-- Runs independently of the Vite dev/static server with its own `package.json`, `.env`, middleware, controllers, validators, and services.
-- Initialises **Firebase Admin SDK** using server-side environment credentials (never exposed to the client).
-- Enforces:
-  - Firebase ID token verification on every protected route.
-  - Role resolution exclusively from verified token custom claims and Firestore `users/{uid}` records.
-  - Listing creation directly to `status: "active"` (immediate open publication).
-  - Ownership checks for editing, deactivating, reactivating, and deleting listings.
-  - Automatic notification creation on enquiries and moderation actions.
-  - Immutable `adminLogs` audit trails for all moderator decisions.
+- Independent Node.js + Express service with its own `package.json`, `.env`, middleware, routes, validators, and Firebase Admin SDK bootstrap.
+- Serves public read endpoints (`/api/products`, `/api/services`, `/api/site-content`) and rate-limited public enquiry intake (`POST /api/enquiries`).
+- Protects all `/api/admin/*` endpoints with `verifyAdminToken` (verifies Firebase ID token signature & revocation via Firebase Admin SDK and checks `decodedToken.admin === true`).
+- Logs administrative mutations to `adminLogs` for accountability.
 
-### 2.3 Firebase Services
-- **Firebase Authentication:** Identity provider issuing short-lived signed JWT ID tokens.
-- **Cloud Firestore:** Primary persistent store for all 8 collections (`users`, `categories`, `listings`, `enquiries`, `favourites`, `reports`, `notifications`, `adminLogs`).
-- **Firebase Storage:** Object store for product images, service images, and profile avatars.
-- **Firestore & Storage Security Rules:** Defence-in-depth rules guaranteeing that even direct client SDK access cannot read private data, tamper with another user's records, spoof admin roles, or upload disallowed files.
+### 2.3 Firebase Managed Services
+- **Firebase Authentication:** Staff admin sign-in only (no public registration UI or endpoint).
+- **Cloud Firestore:** Stores `products`, `services`, `enquiries`, `siteContent`, and `adminLogs`.
+- **Firebase Storage:** Stores validated product images (`products/{slugOrId}/...`) and service images (`services/{slugOrId}/...`).
+- **Security Rules:** Enforces least privilege so unauthenticated clients can only read published company catalog/content and can never read customer enquiries or upload/modify assets.
 
 ---
 
-## 3. Proposed Repository Directory Layout
+## 3. Target Repository Layout
 
 ```text
-muksafal-platform/
-├── index.html                        # Existing frontend HTML entry
-├── package.json                      # Frontend dependencies (adds tailwindcss, firebase)
-├── vite.config.js                    # Vite config (Tailwind plugin + optional /api proxy)
-├── public/                           # Existing favicon & 12 agricultural images
+muksafal-website/
+├── index.html
+├── package.json                      # React, Vite, React Router, Lucide, Tailwind CSS, Firebase Web SDK
+├── vite.config.js                    # Vite + Tailwind v4 plugin + /api dev proxy
+├── .env.example                      # Public VITE_FIREBASE_* & VITE_API_BASE_URL template
+├── public/
+│   ├── favicon.svg
+│   └── images/                       # Existing 12 optimised agricultural photos (preserved)
 ├── src/
 │   ├── components/
-│   │   ├── layout/                   # Existing Header, Footer, Layout, PageContainer
-│   │   ├── common/                   # Existing Button, PageHeading, FormField, ScrollToTop
-│   │   ├── home/                     # Existing HeroSection, ServiceCard, etc.
-│   │   ├── commodities/              # Existing corporate sample catalogue components
-│   │   ├── forms/                    # Existing Quote & Contact forms
-│   │   ├── auth/                     # NEW: ProtectedRoute, AdminRoute, AuthFormCard
-│   │   └── marketplace/              # NEW: ListingCard, ListingFilters, ImageUploader, EnquiryModal, ReportModal
+│   │   ├── layout/                   # Preserved Header, Footer, Layout, PageContainer
+│   │   ├── common/                   # Preserved Button, PageHeading, FormField, ScrollToTop
+│   │   ├── home/                     # Preserved HeroSection, ServiceCard, FeaturedCommodityCard, CallToActionSection
+│   │   ├── commodities/              # Preserved CommoditySearch, CategoryFilter, CommodityGrid, CommodityCard, EmptyState
+│   │   ├── forms/                    # Preserved FormNotice, QuoteRequestForm, ContactForm (+ Product/Service Enquiry form)
+│   │   ├── auth/                     # AdminRoute.jsx (staff-only route guard)
+│   │   └── admin/                    # AdminLayout, ProductManager, ServiceManager, EnquiryManager, SiteContentManager, ImageUploader
 │   ├── context/
-│   │   └── AuthContext.jsx           # NEW: Firebase Auth state + profile sync
-│   ├── data/                         # Existing company.js, services.js, commodities.js
+│   │   ├── AuthContext.jsx           # Admin-only Firebase Auth state
+│   │   └── SiteDataContext.jsx       # Fetches & caches public products, services, and siteContent with local fallback
+│   ├── data/                         # Preserved company.js, services.js, commodities.js (fallback & seed source)
 │   ├── pages/
-│   │   ├── Home.jsx ... Contact.jsx  # Existing corporate pages (preserved)
-│   │   ├── auth/                     # NEW: Login.jsx, Register.jsx, Profile.jsx
-│   │   ├── marketplace/              # NEW: Marketplace.jsx, ListingDetail.jsx, CreateListing.jsx, EditListing.jsx, SellerDashboard.jsx, Favourites.jsx, Notifications.jsx
-│   │   └── admin/                    # NEW: AdminModeration.jsx
-│   ├── routes/
-│   │   └── AppRoutes.jsx             # Extended with marketplace, auth, and admin routes
+│   │   ├── Home.jsx                  # Preserved & connected to live/fallback company data
+│   │   ├── About.jsx                 # Preserved & connected to siteContent
+│   │   ├── Commodities.jsx           # Preserved / enhanced as Our Products (/products + /commodities alias)
+│   │   ├── ProductDetails.jsx        # NEW: Dedicated product details + specs + enquiry/quote/WhatsApp
+│   │   ├── Services.jsx              # Preserved & linked to Service Details
+│   │   ├── ServiceDetails.jsx        # NEW: Dedicated service details + enquiry/quote/WhatsApp
+│   │   ├── RequestQuote.jsx          # Preserved & connected to POST /api/enquiries
+│   │   ├── Contact.jsx               # Preserved & connected to siteContent + POST /api/enquiries + WhatsApp
+│   │   ├── NotFound.jsx              # Preserved
+│   │   └── admin/
+│   │       ├── AdminLogin.jsx        # Private staff login
+│   │       └── AdminDashboard.jsx    # Products, Services, Enquiries, and Site Content CMS
+│   ├── routes/AppRoutes.jsx
 │   ├── services/
-│   │   ├── firebase.js               # NEW: Firebase Web SDK initialisation (public env vars only)
-│   │   ├── api.js                    # NEW: Fetch wrapper attaching Firebase ID token
-│   │   └── storage.js                # NEW: Client-side file validation + Storage upload helper
-│   ├── styles/                       # Existing CSS tokens + Tailwind CSS entry
-│   └── utils/                        # Existing validation.js, usePageTitle.js + whatsapp.js
+│   │   ├── firebase.js               # Public Firebase Web SDK config
+│   │   ├── api.js                    # Express REST API client
+│   │   └── storage.js                # Admin image upload & validation helper
+│   ├── styles/                       # Preserved variables/global/components/pages CSS + tailwind.css
+│   └── utils/                        # Preserved validation.js, usePageTitle.js + whatsapp.js
 │
-├── backend/                          # NEW: Separate Node.js + Express.js application
+├── backend/                          # Separate Node.js + Express.js application
 │   ├── package.json
 │   ├── .env.example
 │   └── src/
-│       ├── index.js                  # Server bootstrap
-│       ├── app.js                    # Express app, Helmet, CORS, rate limiting, routes, error handler
-│       ├── config/
-│       │   ├── env.js                # Validated environment configuration
-│       │   └── firebaseAdmin.js      # Firebase Admin SDK initialisation
-│       ├── middleware/
-│       │   ├── auth.js               # verifyToken, optionalAuth, requireAdmin
-│       │   ├── validate.js           # Request payload validation & sanitisation middleware
-│       │   └── errorHandler.js       # Centralised structured error responses
-│       ├── routes/                   # auth/users, categories, listings, enquiries, favourites, reports, notifications, admin
-│       ├── controllers/              # Route handlers delegating to services
-│       ├── services/                 # Firestore & Storage Admin operations
-│       ├── validators/               # Strict input schemas per resource
-│       └── scripts/
-│           ├── seedCategories.js     # Initial agricultural categories seeder
-│           └── setAdminClaim.js      # CLI helper to grant/revoke admin custom claim safely
+│       ├── index.js
+│       ├── app.js
+│       ├── config/                   # env.js, firebaseAdmin.js
+│       ├── middleware/               # auth.js (verifyAdminToken), validate.js, errorHandler.js
+│       ├── routes/                   # products.routes.js, services.routes.js, siteContent.routes.js, enquiries.routes.js, admin.routes.js
+│       ├── services/                 # auditService.js
+│       ├── utils/                    # errors.js, sanitize.js
+│       ├── validators/               # schemas.js
+│       ├── scripts/                  # seedCompanyData.js, setAdminClaim.js
+│       └── tests/                    # backend.test.js
 │
-└── firebase/                         # NEW: Firebase configuration & declarative security rules
+└── firebase/
     ├── firebase.json
     ├── firestore.rules
     ├── firestore.indexes.json
     └── storage.rules
 ```
-
----
-
-## 4. Data Flow Examples
-
-### 4.1 Publishing a Listing (Immediate Public Visibility)
-1. Authenticated seller uploads up to 6 validated images to Firebase Storage under `listings/{uid}/{listingId}/{filename}`.
-2. Frontend submits listing metadata + Storage download URLs to `POST /api/listings` with `Authorization: Bearer <idToken>`.
-3. Express `verifyToken` validates the JWT using Firebase Admin SDK and extracts `req.user.uid` (ignoring any `sellerId` sent in body).
-4. Express validates & sanitises title, category, type (`product` | `service`), price, unit, location, and image URLs (verifying URLs belong to the configured Firebase Storage bucket).
-5. Backend writes the document to Firestore `listings` with `sellerId: req.user.uid` and `status: "active"`.
-6. Listing is immediately visible on `/marketplace` to all guests and buyers.
-
-### 4.2 Post-Publication Admin Moderation
-1. User clicks **Report Listing** -> `POST /api/reports` stores a report document in `reports`.
-2. Administrator signs in and opens `/admin` -> `GET /api/admin/reports` (guarded by `verifyToken` + `requireAdmin`).
-3. Administrator suspends a fraudulent listing -> `PATCH /api/admin/listings/:id/moderate` updates `listings/{id}.status = "suspended"`, writes an audit entry in `adminLogs`, resolves associated `reports`, and creates a `notifications` entry for the seller.

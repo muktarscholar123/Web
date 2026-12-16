@@ -1,0 +1,22 @@
+@import "tailwindcss";
+@import "./variables.css";
+@import "./global.css" layer(base);
+@import "./components.css" layer(components);
+@import "./pages.css" layer(components);
+
+@theme {
+  --color-brand-forest: #1b4332;
+  --color-brand-forest-dark: #133124;
+  --color-brand-leaf: #2d6a4f;
+  --color-brand-leaf-light: #40916c;
+  --color-brand-gold: #e9c46a;
+  --color-brand-gold-soft: #fdf8ec;
+  --color-brand-offwhite: #f8f9fa;
+  --color-brand-ink: #202a24;
+  --color-brand-muted: #4a5851;
+  --color-brand-subtle: #eff4f1;
+  --color-brand-border: #d8e2dc;
+
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-heading: 'Manrope', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}

@@ -1,7 +1,7 @@
 # Database Design (Cloud Firestore)
 
-**Project:** MUKSAFAL Agric & Trading Platform  
-**Version:** 2.0  
+**Project:** MUKSAFAL Agric & Trading Company Website  
+**Version:** 3.0  
 **Date:** 16 December 2026  
 **Database Engine:** Google Cloud Firestore (Native Mode)
 
@@ -9,213 +9,148 @@
 
 ## 1. Collection Overview
 
-All persistent application data is stored in **8 top-level Cloud Firestore collections**:
+The company website uses **5 clean, purpose-built Cloud Firestore collections** (no customer account or third-party marketplace collections):
 
-| Collection | Document ID Strategy | Purpose |
+| Collection | Document ID | Purpose |
 |---|---|---|
-| `users` | Firebase Auth `uid` | User profiles, contact details, account status, and role |
-| `categories` | Slug (e.g., `grains`, `farm-machinery`) | Structured agricultural product and service categories |
-| `listings` | Auto-generated Firestore ID | Publicly browsable agricultural product and service listings |
-| `enquiries` | Auto-generated Firestore ID | Buyer-to-seller listing enquiries |
-| `favourites` | Composite `${uid}_${listingId}` | Authenticated user saved/bookmarked listings |
-| `reports` | Auto-generated Firestore ID | Post-publication user reports against listings |
-| `notifications` | Auto-generated Firestore ID | Per-user enquiry and moderation notifications |
-| `adminLogs` | Auto-generated Firestore ID | Immutable audit log of administrator moderation actions |
+| `products` | URL-friendly slug or auto ID (e.g. `yellow-maize`) | Agricultural products offered exclusively by MUKSAFAL |
+| `services` | URL-friendly slug or auto ID (e.g. `agricultural-sourcing`) | Agricultural services provided exclusively by MUKSAFAL |
+| `enquiries` | Auto-generated Firestore ID | Customer product enquiries, service enquiries, quote requests, and general contact messages |
+| `siteContent` | Singleton ID `company` | Basic editable company website content (overview, mission, vision, phone, email, WhatsApp, office address, business hours) |
+| `adminLogs` | Auto-generated Firestore ID | Immutable audit trail of administrator updates |
 
 ---
 
 ## 2. Detailed Collection Schemas
 
-### 2.1 `users/{uid}`
-Stores public seller metadata alongside private account details. Public listing views only expose safe seller summary fields (`displayName`, `businessName`, `location`, `photoURL`, `whatsappNumber` when opted in).
-
+### 2.1 `products/{productId}`
 ```json
 {
-  "uid": "string (matches Firebase Auth UID)",
-  "email": "string (private — visible only to owner & admin)",
-  "displayName": "string (required, 2-80 chars)",
-  "businessName": "string (optional, max 100 chars)",
-  "phone": "string (optional, E.164 or local format)",
-  "whatsappNumber": "string (optional, digits only with country code)",
-  "location": "string (optional, city/state)",
-  "bio": "string (optional, max 500 chars)",
-  "photoURL": "string | null (Firebase Storage URL)",
-  "role": "user | admin (managed server-side only; default: 'user')",
-  "accountStatus": "active | suspended (managed server-side only)",
-  "createdAt": "Timestamp",
-  "updatedAt": "Timestamp"
-}
-```
-
-### 2.2 `categories/{categoryId}`
-Seeded and managed by administrators; publicly readable.
-
-```json
-{
-  "id": "string (slug, e.g. 'grains')",
-  "name": "string (e.g. 'Grains & Cereals')",
-  "type": "product | service | both",
-  "description": "string",
-  "icon": "string (Lucide icon identifier)",
-  "isActive": "boolean (default: true)",
+  "id": "string (slug, e.g. 'yellow-maize')",
+  "slug": "string (unique lowercase slug)",
+  "name": "string (required, 2-120 chars)",
+  "category": "Grains | Cash Crops | Livestock Feed | Processed | Other",
+  "shortDescription": "string (10-300 chars)",
+  "fullDescription": "string (20-3000 chars)",
+  "specifications": [
+    { "label": "Origin", "value": "To be confirmed per lot" },
+    { "label": "Packaging", "value": "50 kg / 100 kg woven bags" }
+  ],
+  "availabilityStatus": "in_stock | seasonal | upon_enquiry | out_of_stock",
+  "availabilityText": "string (e.g. 'Available upon enquiry')",
+  "images": [
+    {
+      "url": "string (Firebase Storage URL or bundled /images/... path)",
+      "path": "string | null (Firebase Storage object path for admin cleanup)",
+      "alt": "string"
+    }
+  ],
+  "featured": "boolean (shown on Home page featured section)",
+  "isPublished": "boolean (default: true; unpublished items hidden from public)",
+  "isSample": "boolean (marks illustrative sample data until confirmed by company)",
   "sortOrder": "number",
   "createdAt": "Timestamp",
   "updatedAt": "Timestamp"
 }
 ```
 
-### 2.3 `listings/{listingId}`
-Represents any agricultural product or agricultural service published immediately by an authenticated user.
-
+### 2.2 `services/{serviceId}`
 ```json
 {
-  "id": "string",
-  "sellerId": "string (Firebase Auth UID, set server-side)",
-  "sellerSnapshot": {
-    "displayName": "string",
-    "businessName": "string",
-    "photoURL": "string | null",
-    "whatsappNumber": "string | null"
-  },
-  "listingType": "product | service",
-  "title": "string (5-120 chars)",
-  "description": "string (20-3000 chars)",
-  "categoryId": "string (references categories/{id})",
-  "categoryName": "string (denormalised for display)",
-  "price": "number | null (null when priceType == 'negotiable')",
-  "currency": "string (e.g. 'NGN' | 'USD')",
-  "priceType": "fixed | negotiable | per_unit",
-  "unit": "string (e.g. 'Metric Ton', '50kg Bag', 'Kilogram', 'Hectare', 'Service')",
-  "quantityAvailable": "number | null",
-  "location": {
-    "state": "string",
-    "city": "string"
-  },
+  "id": "string (slug, e.g. 'agricultural-sourcing')",
+  "slug": "string (unique lowercase slug)",
+  "title": "string (required, 2-120 chars)",
+  "icon": "sprout | package | truck | shield | wheat | clipboard",
+  "shortDescription": "string (10-300 chars)",
+  "fullDescription": "string (20-3000 chars)",
+  "highlights": ["string (bulleted service capabilities)"],
+  "ctaLabel": "string (e.g. 'Request a Bulk Quote')",
   "images": [
     {
-      "url": "string (Firebase Storage URL)",
-      "path": "string (Storage object path for clean deletion)",
+      "url": "string",
+      "path": "string | null",
       "alt": "string"
     }
   ],
-  "searchTokens": ["array of lowercase keywords for prefix/token filtering"],
-  "status": "active | inactive | suspended | removed (default on create: 'active')",
-  "moderationNote": "string | null (populated only if moderated by admin)",
-  "moderatedBy": "string | null (admin UID)",
-  "moderatedAt": "Timestamp | null",
-  "viewsCount": "number (default: 0)",
-  "enquiriesCount": "number (default: 0)",
+  "isPublished": "boolean (default: true)",
+  "sortOrder": "number",
   "createdAt": "Timestamp",
   "updatedAt": "Timestamp"
 }
 ```
 
-### 2.4 `enquiries/{enquiryId}`
-Stores buyer enquiries submitted for a specific listing. Private to `buyerId` (if registered), `sellerId`, and administrators.
+### 2.3 `enquiries/{enquiryId}`
+Unified collection for all customer contact interactions (private to MUKSAFAL administrators).
 
 ```json
 {
   "id": "string",
-  "listingId": "string",
-  "listingTitle": "string",
-  "sellerId": "string",
-  "buyerId": "string | null (null for guest enquiries)",
-  "buyerName": "string (required)",
-  "buyerEmail": "string (required, validated)",
-  "buyerPhone": "string (required)",
-  "quantityRequested": "number | null",
-  "unit": "string | null",
-  "message": "string (10-1500 chars)",
-  "status": "new | read | replied | closed (default: 'new')",
+  "enquiryType": "product | service | quote | general",
+  "fullName": "string (required, 2-100 chars)",
+  "company": "string (optional, max 120 chars)",
+  "email": "string (required, validated email)",
+  "phone": "string (optional for general, required for quote/product/service)",
+  "subject": "string (required for general, auto-populated for product/service/quote)",
+  "relatedItemId": "string | null (productId or serviceId)",
+  "relatedItemName": "string | null (e.g. 'Yellow Maize (Corn)')",
+  "quantity": "number | null (positive number for quote requests)",
+  "unit": "Metric Tons | Bags | Other | null",
+  "deliveryLocation": "string (optional, required for quote requests)",
+  "message": "string (required for general/product/service, optional notes for quote)",
+  "status": "new | reviewed | responded | archived (default: 'new')",
+  "adminNotes": "string (internal staff follow-up notes, default: '')",
   "createdAt": "Timestamp",
   "updatedAt": "Timestamp"
 }
 ```
 
-### 2.5 `favourites/{uid}_{listingId}`
-Composite ID prevents duplicate saves natively and allows O(1) lookup.
+### 2.4 `siteContent/company`
+Stores editable company information managed by authorised MUKSAFAL staff.
 
 ```json
 {
-  "userId": "string (owner UID)",
-  "listingId": "string",
-  "listingTitle": "string",
-  "listingImage": "string | null",
-  "listingPrice": "number | null",
-  "listingCurrency": "string",
-  "createdAt": "Timestamp"
+  "companyName": "MUKSAFAL Agric & Trading",
+  "tagline": "Agricultural Sourcing & Bulk Commodity Trading",
+  "shortDescription": "string",
+  "aboutOverview": "string",
+  "mission": "string",
+  "vision": "string",
+  "contact": {
+    "phone": "string",
+    "email": "string",
+    "whatsappNumber": "string (digits with country code, empty if not configured)",
+    "address": "string",
+    "businessHours": "string"
+  },
+  "updatedAt": "Timestamp",
+  "updatedBy": "string (admin UID)"
 }
 ```
 
-### 2.6 `reports/{reportId}`
-Stores post-publication user reports for administrator review.
+### 2.5 `adminLogs/{logId}`
+Immutable audit log written exclusively by the Express backend using Firebase Admin SDK.
 
 ```json
 {
   "id": "string",
-  "listingId": "string",
-  "listingTitle": "string",
-  "sellerId": "string",
-  "reporterId": "string (authenticated user UID)",
-  "reason": "fraud | prohibited_item | misleading | spam | inappropriate | other",
-  "details": "string (10-1000 chars)",
-  "status": "open | under_review | resolved | dismissed (default: 'open')",
-  "resolutionNote": "string | null",
-  "reviewedBy": "string | null (admin UID)",
-  "reviewedAt": "Timestamp | null",
-  "createdAt": "Timestamp",
-  "updatedAt": "Timestamp"
-}
-```
-
-### 2.7 `notifications/{notificationId}`
-Per-user notifications generated server-side by the Express backend.
-
-```json
-{
-  "id": "string",
-  "userId": "string (recipient UID)",
-  "type": "new_enquiry | listing_moderated | report_resolved | system",
-  "title": "string",
-  "message": "string",
-  "relatedEntityType": "listing | enquiry | report | null",
-  "relatedEntityId": "string | null",
-  "isRead": "boolean (default: false)",
-  "createdAt": "Timestamp"
-}
-```
-
-### 2.8 `adminLogs/{logId}`
-Append-only audit log created exclusively via Firebase Admin SDK on backend admin endpoints.
-
-```json
-{
-  "id": "string",
-  "adminId": "string (verified admin UID)",
+  "adminId": "string",
   "adminEmail": "string",
-  "action": "suspend_listing | restore_listing | remove_listing | dismiss_report | resolve_report | suspend_user | restore_user | manage_category",
-  "targetCollection": "listings | reports | users | categories",
+  "action": "create_product | update_product | delete_product | create_service | update_service | delete_service | update_enquiry | update_site_content",
+  "targetCollection": "products | services | enquiries | siteContent",
   "targetId": "string",
-  "reason": "string (required for moderation actions)",
-  "metadata": "map (previousStatus, newStatus, reportId, etc.)",
+  "summary": "string",
   "createdAt": "Timestamp"
 }
 ```
 
 ---
 
-## 3. Recommended Firestore Composite Indexes (`firestore.indexes.json`)
+## 3. Firestore Composite Indexes (`firebase/firestore.indexes.json`)
 
-| Collection | Fields Indexed | Query Served |
+| Collection | Fields | Query Served |
 |---|---|---|
-| `listings` | `status ASC`, `createdAt DESC` | Default public marketplace feed |
-| `listings` | `status ASC`, `listingType ASC`, `createdAt DESC` | Filter by product vs. service |
-| `listings` | `status ASC`, `categoryId ASC`, `createdAt DESC` | Filter by category |
-| `listings` | `status ASC`, `categoryId ASC`, `price ASC` | Category + price sort |
-| `listings` | `sellerId ASC`, `createdAt DESC` | Seller "My Listings" dashboard |
-| `enquiries` | `sellerId ASC`, `createdAt DESC` | Seller incoming enquiries |
-| `enquiries` | `buyerId ASC`, `createdAt DESC` | Buyer sent enquiries |
-| `favourites` | `userId ASC`, `createdAt DESC` | User saved listings |
-| `reports` | `status ASC`, `createdAt DESC` | Admin open reports queue |
-| `notifications` | `userId ASC`, `isRead ASC`, `createdAt DESC` | Unread & recent notifications |
-| `adminLogs` | `createdAt DESC` | Chronological admin audit trail |
+| `products` | `isPublished ASC`, `sortOrder ASC` | Public Our Products listing |
+| `products` | `isPublished ASC`, `featured ASC`, `sortOrder ASC` | Home featured products |
+| `services` | `isPublished ASC`, `sortOrder ASC` | Public Our Services listing |
+| `enquiries` | `status ASC`, `createdAt DESC` | Admin enquiries filter by status |
+| `enquiries` | `enquiryType ASC`, `createdAt DESC` | Admin enquiries filter by type |

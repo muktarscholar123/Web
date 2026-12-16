@@ -1,128 +1,63 @@
 # API and Backend Design (Node.js + Express.js + Firebase Admin SDK)
 
-**Project:** MUKSAFAL Agric & Trading Platform  
-**Version:** 2.0  
+**Project:** MUKSAFAL Agric & Trading Company Website  
+**Version:** 3.0  
 **Date:** 16 December 2026  
-**Base URL:** `/api` (e.g., `http://localhost:5000/api`)
+**Base URL:** `/api` (e.g. `http://localhost:5000/api`)
 
 ---
 
-## 1. Backend Application Architecture
+## 1. Backend Overview
 
-The backend is a standalone Node.js + Express.js application located in `backend/`.
+A clean, standalone **Node.js + Express.js** REST API in `backend/` powered by **Firebase Admin SDK**.
 
-### Core Dependencies
-- `express` — HTTP routing and middleware pipeline
-- `firebase-admin` — Firebase Authentication verification, Firestore, and Storage admin operations
-- `helmet` — HTTP security headers
-- `cors` — Origin allow-listing
-- `express-rate-limit` — Abuse protection
-- `zod` — Strict runtime schema validation and input coercion
-- `dotenv` — Environment configuration loading
-
-### Standardised Response Envelope
-
-**Success:**
-```json
-{
-  "success": true,
-  "data": {},
-  "meta": { "count": 20, "nextCursor": null }
-}
-```
-
-**Error:**
-```json
-{
-  "success": false,
-  "error": {
-    "code": "VALIDATION_ERROR",
-    "message": "One or more fields are invalid.",
-    "details": [{ "field": "price", "message": "Price must be a positive number." }]
-  }
-}
-```
+### Response Format
+- **Success:** `{ "success": true, "data": ..., "meta": { ... } }`
+- **Error:** `{ "success": false, "error": { "code": "...", "message": "...", "details": [...] } }`
 
 ---
 
-## 2. REST API Endpoint Catalogue
+## 2. Public Endpoints (No Login Required)
 
-### 2.1 Health Check
-| Method | Endpoint | Auth | Description |
-|---|---|---|---|
-| `GET` | `/api/health` | Public | Returns service uptime and status (no secrets exposed) |
-
-### 2.2 Users & Profiles
-| Method | Endpoint | Auth | Description |
-|---|---|---|---|
-| `POST` | `/api/users/profile/init` | Verified User | Idempotently initialises `users/{uid}` after Firebase registration (always sets `role: "user"`, `accountStatus: "active"`) |
-| `GET` | `/api/users/me` | Verified User | Returns the authenticated user's full profile + verified role |
-| `PATCH` | `/api/users/me` | Verified User | Updates allowed profile fields (`displayName`, `businessName`, `phone`, `whatsappNumber`, `location`, `bio`, `photoURL`) |
-| `GET` | `/api/users/:uid/public` | Public | Returns safe public seller summary only (`displayName`, `businessName`, `location`, `photoURL`, `whatsappNumber`) |
-
-### 2.3 Categories
-| Method | Endpoint | Auth | Description |
-|---|---|---|---|
-| `GET` | `/api/categories` | Public | Lists active agricultural product & service categories sorted by `sortOrder` |
-
-### 2.4 Marketplace Listings (Open Publishing)
-| Method | Endpoint | Auth | Description |
-|---|---|---|---|
-| `GET` | `/api/listings` | Public | Lists `status == "active"` listings with query filters: `type`, `categoryId`, `q`, `state`, `sort` (`newest`, `price_asc`, `price_desc`), `limit`, `cursor` |
-| `GET` | `/api/listings/mine` | Verified User | Lists all listings owned by `req.user.uid` (active, inactive, suspended) |
-| `GET` | `/api/listings/:id` | Optional Auth | Returns active listing publicly, or non-active listing only to its owner or verified admin |
-| `POST` | `/api/listings` | Verified Active User | Validates & sanitises listing payload, sets `sellerId = req.user.uid` and `status = "active"` (immediately published publicly) |
-| `PATCH` | `/api/listings/:id` | Owner Only | Edits allowed listing fields (rejects edits on another user's listing or removed listing) |
-| `PATCH` | `/api/listings/:id/status` | Owner Only | Toggles own listing between `active` and `inactive` (blocks seller from reactivating an admin-`suspended` listing) |
-| `DELETE` | `/api/listings/:id` | Owner Only | Deletes own listing document and cleans up associated Storage objects |
-
-### 2.5 Buyer–Seller Enquiries
-| Method | Endpoint | Auth | Description |
-|---|---|---|---|
-| `POST` | `/api/enquiries` | Optional Auth | Creates an enquiry on an active listing, increments `enquiriesCount`, and writes a seller `notifications` document |
-| `GET` | `/api/enquiries/received` | Verified User | Returns enquiries received for `req.user.uid`'s listings |
-| `GET` | `/api/enquiries/sent` | Verified User | Returns enquiries submitted by `req.user.uid` |
-| `PATCH` | `/api/enquiries/:id/status` | Listing Seller Only | Updates enquiry status (`read`, `replied`, `closed`) |
-
-### 2.6 Favourites
-| Method | Endpoint | Auth | Description |
-|---|---|---|---|
-| `GET` | `/api/favourites` | Verified User | Returns `req.user.uid`'s saved listings |
-| `POST` | `/api/favourites/:listingId` | Verified User | Bookmarks an active listing (`favourites/{uid}_{listingId}`) |
-| `DELETE` | `/api/favourites/:listingId` | Verified User | Removes listing from user's favourites |
-
-### 2.7 Post-Publication Content Reporting
-| Method | Endpoint | Auth | Description |
-|---|---|---|---|
-| `POST` | `/api/reports` | Verified Active User | Submits a report against a published listing (`reason`, `details`); prevents duplicate open reports by the same user on the same listing |
-
-### 2.8 Notifications
-| Method | Endpoint | Auth | Description |
-|---|---|---|---|
-| `GET` | `/api/notifications` | Verified User | Returns user's notifications plus `unreadCount` |
-| `PATCH` | `/api/notifications/:id/read` | Owner Only | Marks a single notification read |
-| `PATCH` | `/api/notifications/read-all` | Verified User | Marks all unread notifications for `req.user.uid` as read |
-
-### 2.9 Administrator Moderation (`/api/admin/*`)
-All endpoints below require **both** `verifyToken` and `requireAdmin`. Every mutating endpoint writes an immutable audit entry to `adminLogs`.
-
-| Method | Endpoint | Auth | Description |
-|---|---|---|---|
-| `GET` | `/api/admin/overview` | Admin | Summary counts (active listings, open reports, suspended listings, users) |
-| `GET` | `/api/admin/reports` | Admin | Lists user reports filterable by `status` |
-| `PATCH` | `/api/admin/reports/:id` | Admin | Updates report status (`under_review`, `resolved`, `dismissed`) with `resolutionNote` |
-| `GET` | `/api/admin/listings` | Admin | Lists all listings across statuses for post-publication moderation |
-| `PATCH` | `/api/admin/listings/:id/moderate` | Admin | Sets listing `status` (`suspended`, `removed`, `active`) with mandatory `reason`, writes `adminLogs`, and notifies the seller |
-| `PATCH` | `/api/admin/users/:uid/status` | Admin | Sets user `accountStatus` (`suspended`, `active`) with mandatory `reason` and writes `adminLogs` |
-| `POST` | `/api/admin/categories` | Admin | Creates a marketplace category and logs to `adminLogs` |
-| `PATCH` | `/api/admin/categories/:id` | Admin | Updates or toggles a category and logs to `adminLogs` |
-| `GET` | `/api/admin/logs` | Admin | Reads chronological moderation audit records from `adminLogs` |
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/api/health` | Service status and whether Firebase Admin credentials are configured |
+| `GET` | `/api/products` | Lists published MUKSAFAL products (`isPublished == true`), filterable by `?category=` and `?q=` |
+| `GET` | `/api/products/:idOrSlug` | Returns full product details, specifications, images, and availability for a single published product |
+| `GET` | `/api/services` | Lists published MUKSAFAL services (`isPublished == true`) ordered by `sortOrder` |
+| `GET` | `/api/services/:idOrSlug` | Returns full service details, highlights, and images for a single published service |
+| `GET` | `/api/site-content` | Returns public company profile details (`siteContent/company`: overview, mission, vision, contact details) |
+| `POST` | `/api/enquiries` | Rate-limited, Zod-validated submission endpoint for `product`, `service`, `quote`, and `general` customer enquiries stored in Firestore `enquiries` |
 
 ---
 
-## 3. Input Validation & Sanitisation Rules
+## 3. Private Administrator Endpoints (`/api/admin/*`)
 
-- **String sanitisation:** Trim whitespace, strip HTML tags (`<[^>]*>`), normalise internal whitespace, and enforce explicit min/max lengths via Zod.
-- **Phone / WhatsApp sanitisation:** Strip non-digit characters (preserving optional leading `+`), require 7–15 digits.
-- **Image payload validation:** Accept max 6 images per listing; validate `url` starts with the configured Firebase Storage host and `path` belongs strictly to `listings/{req.user.uid}/...` (or `profiles/{req.user.uid}/...` for avatars).
-- **Ownership verification:** Every single-resource mutation fetches the existing Firestore document first and compares `doc.sellerId === req.user.uid` (or `doc.userId === req.user.uid`), returning `403 Forbidden` on mismatch.
+Every route under `/api/admin/*` requires a valid `Authorization: Bearer <Firebase ID Token>` verified via `admin.auth().verifyIdToken(token, true)` **with** `decodedToken.admin === true`. All mutating routes write an immutable audit entry to `adminLogs`.
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/api/admin/me` | Verifies the signed-in admin token and returns `{ uid, email, isAdmin: true }` |
+| `GET` | `/api/admin/overview` | Summary counts: published/total products, published/total services, new/total enquiries |
+| `GET` | `/api/admin/products` | Lists all MUKSAFAL products (published and unpublished) |
+| `POST` | `/api/admin/products` | Creates a new MUKSAFAL product |
+| `PATCH` | `/api/admin/products/:id` | Edits a product (details, specifications, images, published state, availability) |
+| `PATCH` | `/api/admin/products/:id/availability` | Quick update of `availabilityStatus` and `availabilityText` |
+| `DELETE` | `/api/admin/products/:id` | Deletes a product and cleans up associated Firebase Storage images |
+| `GET` | `/api/admin/services` | Lists all MUKSAFAL services (published and unpublished) |
+| `POST` | `/api/admin/services` | Creates a new MUKSAFAL service |
+| `PATCH` | `/api/admin/services/:id` | Edits a service |
+| `DELETE` | `/api/admin/services/:id` | Deletes a service and cleans up associated Firebase Storage images |
+| `GET` | `/api/admin/enquiries` | Lists customer enquiries filterable by `?type=` and `?status=` |
+| `PATCH` | `/api/admin/enquiries/:id` | Updates enquiry `status` (`new`, `reviewed`, `responded`, `archived`) and `adminNotes` |
+| `GET` | `/api/admin/site-content` | Reads `siteContent/company` |
+| `PATCH` | `/api/admin/site-content` | Updates company overview, mission, vision, and official contact details |
+| `GET` | `/api/admin/logs` | Lists recent entries in `adminLogs` |
+
+---
+
+## 4. Validation & Sanitisation Rules
+- All strings stripped of HTML tags and control characters before saving.
+- Quote enquiries require positive numeric `quantity > 0`, valid `unit`, `deliveryLocation`, `fullName`, `email`, and `phone`.
+- Product & service image records allow either valid Firebase Storage URLs under `products/` or `services/` or bundled `/images/...` company assets.
+- All schemas use `.strict()` so unexpected or spoofed fields are rejected with `400 VALIDATION_ERROR`.

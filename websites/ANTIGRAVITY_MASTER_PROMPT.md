@@ -1,6 +1,6 @@
 # Antigravity Master Prompt — MUKSAFAL Frontend Website (Phase 1 Archive)
 
-> **Superseded for v2.0 Marketplace Work (16 December 2026):** This prompt governed the completed Phase 1 corporate frontend baseline. All v2.0 marketplace and backend development follows **Node.js + Express.js + Firebase (Auth, Firestore, Storage, Admin SDK)** as defined in [`PROJECT_OVERVIEW.md`](./PROJECT_OVERVIEW.md), [`SYSTEM_ARCHITECTURE.md`](./SYSTEM_ARCHITECTURE.md), and [`AUTHENTICATION_AND_SECURITY.md`](./AUTHENTICATION_AND_SECURITY.md).
+> **Superseded for v3.0 Company Website & Admin Dashboard (16 December 2026):** This prompt governed the completed Phase 1 static frontend baseline. All v3.0 development follows the MUKSAFAL company showcase website + private staff administrator dashboard using **Node.js + Express.js + Firebase (Auth, Firestore, Storage, Admin SDK)** as defined in [`PROJECT_OVERVIEW.md`](./PROJECT_OVERVIEW.md), [`SYSTEM_ARCHITECTURE.md`](./SYSTEM_ARCHITECTURE.md), and [`AUTHENTICATION_AND_SECURITY.md`](./AUTHENTICATION_AND_SECURITY.md).
 
 You are an experienced frontend developer and UI/UX designer. Build a polished, professional, fully responsive public-facing website for **MUKSAFAL Agric & Trading** using the documentation in this project folder.
 
