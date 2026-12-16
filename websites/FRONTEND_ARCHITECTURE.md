@@ -1,13 +1,14 @@
 # Frontend Architecture
 
+> **v2.0 Platform Update (16 December 2026):** The frontend now integrates **Tailwind CSS** alongside the existing corporate CSS design tokens and connects to the separate **Node.js + Express.js** backend and **Firebase Web SDK** (Auth + Storage) for the Open Agricultural Marketplace. See [`SYSTEM_ARCHITECTURE.md`](./SYSTEM_ARCHITECTURE.md) for the complete v2.0 directory structure.
+
 ## 1. Recommended stack
 - React
 - Vite
+- Tailwind CSS (alongside preserved corporate CSS modules/tokens)
 - React Router
-- CSS Modules, plain CSS, or Tailwind CSS (choose one primary styling approach)
-- Optional icon library such as Lucide React
-
-No backend package or database SDK is required for this phase.
+- Lucide React
+- Firebase Web SDK (`firebase/auth`, `firebase/storage`) for marketplace authentication and media uploads
 
 ## 2. Suggested project structure
 

@@ -1,73 +1,67 @@
 # UI/UX Guidelines
 
-## 1. Visual direction
-Create a modern agricultural trading website that feels dependable, professional, straightforward, and welcoming. Use strong photography of crops, farms, produce, storage, and logistics only when images are relevant and properly licensed.
+**Project:** MUKSAFAL Agric & Trading Corporate Website & Open Agricultural Marketplace  
+**Version:** 2.0  
+**Date:** 16 December 2026
 
-## 2. Colour palette
-| Name | Hex | Suggested use |
-|---|---|---|
-| Deep Forest Green | `#1B4332` | Header, headings, primary buttons |
-| Fresh Leaf Green | `#2D6A4F` | Secondary accents, links |
-| Harvest Gold | `#E9C46A` | Small highlights and accents |
-| Off-white | `#F8F9FA` | Page backgrounds |
-| White | `#FFFFFF` | Cards and form surfaces |
-| Dark text | `#202A24` | Body text |
+---
 
-Maintain sufficient contrast. Do not use Harvest Gold for small text on a white background unless contrast is checked.
+## 1. Visual Direction
+Maintain a dependable, modern, straightforward agricultural trading identity across both the existing corporate website and the integrated Open Agricultural Marketplace. Keep pages clean, uncluttered, and easy to scan on mobile, tablet, and desktop screens.
 
-## 3. Typography
-Use a clean sans-serif font such as Inter, Manrope, or a system sans-serif fallback.
-- Headings: bold or semibold, clear hierarchy.
-- Body: comfortable line height around 1.5–1.7.
-- Buttons and labels: concise and readable.
-- Avoid using too many font families or weights.
+## 2. Colour Palette
 
-## 4. Layout
-- Use a centred content container with a consistent maximum width.
-- Keep consistent horizontal padding across pages.
-- Use generous whitespace between sections.
-- Use a consistent card radius, border, and shadow system.
-- Avoid overloading the home page with too many sections.
+| Name | Hex | Tailwind Token | Usage |
+|---|---|---|---|
+| Deep Forest Green | `#1B4332` | `brand-forest` | Header accents, primary headings, primary CTAs, dark banners |
+| Fresh Leaf Green | `#2D6A4F` | `brand-leaf` | Links, hover states, secondary badges, active states |
+| Harvest Gold | `#E9C46A` | `brand-gold` | Accent dividers, focus rings, highlight badges (with dark `#1B4332` text) |
+| Off-white | `#F8F9FA` | `brand-offwhite` | Main page backgrounds |
+| White | `#FFFFFF` | `white` | Cards, modals, forms, drawers |
+| Dark Text | `#202A24` | `brand-ink` | Body copy |
+| Muted Text | `#4A5851` | `brand-muted` | Supporting labels, metadata (WCAG AA compliant) |
+| Error Red | `#B42318` | `red-700` | Inline form errors, destructive warnings, moderation alerts |
 
-## 5. Responsive breakpoints
-Suggested breakpoints:
-- Small mobile: 320–479px
-- Large mobile: 480–767px
-- Tablet: 768–1023px
-- Desktop: 1024px and above
+> Maintain WCAG 2.1 AA contrast. Never place Harvest Gold text directly on a white or off-white background; pair Harvest Gold surfaces with Deep Forest Green (`#1B4332`) text or use Harvest Gold on Deep Forest Green backgrounds.
 
-At mobile widths:
-- Replace desktop navigation with a menu drawer or collapsible menu.
-- Stack hero content and imagery vertically.
-- Use one-column cards or forms where necessary.
-- Make buttons and inputs comfortable to tap.
-- Prevent horizontal scrolling.
+## 3. Styling Strategy (Preserving Existing CSS + Adding Tailwind CSS)
+- Existing corporate stylesheets (`src/styles/variables.css`, `src/styles/global.css`, `src/styles/components.css`, `src/styles/pages.css`) remain intact so all six existing corporate pages continue rendering identically without regressions.
+- **Tailwind CSS** is integrated alongside the existing design tokens using custom theme mappings (`brand-forest`, `brand-leaf`, `brand-gold`, `brand-offwhite`, `brand-ink`, `brand-muted`) so all new marketplace, authentication, dashboard, and admin UI components use consistent Tailwind utility classes while matching the exact corporate visual language.
 
-At tablet widths:
-- Use two-column card layouts where space permits.
-- Keep navigation readable and avoid cramped menus.
+## 4. Typography
+- **Headings:** `Manrope` (semibold/bold, clean hierarchy, one `<h1>` per page).
+- **Body & UI Controls:** `Inter` with system sans-serif fallback (`line-height: 1.5–1.7`).
+- **Prices & Quantities:** Tabular numerals (`tabular-nums`) for clean alignment in listing cards and tables.
 
-At desktop widths:
-- Use balanced multi-column sections.
-- Keep text line lengths comfortable.
-- Use a two-column hero only if it improves clarity.
+## 5. Marketplace UI Patterns
 
-## 6. Interaction states
-Every interactive element should include:
-- Default state
-- Hover state (pointer devices)
-- Keyboard focus state
-- Active/selected state where applicable
-- Disabled state where relevant
+### Listing Cards
+- Consistent `4:3` image aspect ratio (`object-cover`) with graceful agricultural placeholder graphic when a seller omits photos.
+- Clear badge distinguishing **Product** vs. **Service** and category label.
+- Prominent price + unit (or `Negotiable`), state/city location, and seller display name.
+- Accessible favourite toggle button (`aria-pressed`) without triggering parent card navigation.
 
-## 7. Accessibility
-- Use semantic landmarks: `header`, `nav`, `main`, `section`, and `footer`.
-- Use one clear H1 per page.
-- Associate form labels with inputs.
-- Do not communicate status using colour alone.
-- Ensure keyboard operation and visible focus indicators.
-- Provide useful alternative text for meaningful images; use empty alt text for decorative images.
-- Respect reduced-motion preferences.
+### Status Badges (Never Colour Alone)
+Always combine icon + concise text + colour contrast:
+- **Active:** Leaf green tint + checkmark icon (`Active — Live`)
+- **Inactive:** Neutral slate tint + pause icon (`Inactive — Hidden`)
+- **Suspended:** Red tint + alert icon (`Suspended by Admin`)
 
-## 8. Motion
-Use subtle transitions only. Avoid autoplay carousels, parallax effects, and distracting animation. Motion should not be required to understand the page.
+### Image Uploader
+- Clear file guidelines upfront (`JPG, PNG, or WebP — up to 5 MB each, max 6 images`).
+- Instant client-side type/size validation before upload starts, per-file upload progress indicator, thumbnail preview, and remove button.
+
+### Enquiry & WhatsApp Actions
+- Primary **Send Enquiry** form + clearly labelled **Chat on WhatsApp** action button (shown only when the seller provided a WhatsApp number).
+- Explicit inline validation errors, disabled submitting state with spinner, and clear confirmation banners.
+
+## 6. Responsive Breakpoints
+- **Small mobile:** `320px–479px` (single-column cards/forms, collapsible filter drawer, min 44px tap targets, zero horizontal overflow)
+- **Large mobile:** `480px–767px`
+- **Tablet:** `768px–1023px` (2-column listing grids, side-by-side form fields)
+- **Desktop:** `1024px–1440px+` (3-column marketplace grid, filter sidebar/bar, balanced 2-column listing detail and dashboard layouts)
+
+## 7. Accessibility & Motion
+- Semantic landmarks (`header`, `nav`, `main`, `section`, `aside`, `footer`), logical heading hierarchy, and keyboard-accessible modals/drawers (`Escape` closes, focus returns to trigger).
+- Visible focus indicators (`:focus-visible`) on every button, link, input, and tab.
+- Respect `prefers-reduced-motion: reduce`; use subtle hover/focus transitions only.

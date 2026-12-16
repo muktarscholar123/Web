@@ -1,9 +1,11 @@
-# Software Requirements Specification (Frontend)
+# Software Requirements Specification (Frontend — Phase 1 Baseline)
+
+> **v2.0 Platform Update (16 December 2026):** Phase 1 (the corporate frontend baseline below) is complete and preserved. For the full v2.0 platform integrating the Open Agricultural Marketplace with **Firebase (Auth, Firestore, Storage, Admin SDK)** and a separate **Node.js + Express.js** backend, see [`SOFTWARE_REQUIREMENTS_SPECIFICATION.md`](./SOFTWARE_REQUIREMENTS_SPECIFICATION.md).
 
 **Project:** MUKSAFAL Agric & Trading Web Platform  
-**Version:** 1.0  
+**Version:** 1.0 (Phase 1 Baseline)  
 **Date:** 15 December 2026  
-**Scope:** Responsive public-facing frontend only
+**Scope:** Responsive public-facing corporate frontend baseline
 
 ## 1. Introduction
 
