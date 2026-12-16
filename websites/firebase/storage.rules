@@ -1,0 +1,42 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidImageType() {
+      return request.resource.contentType in ['image/jpeg', 'image/png', 'image/webp'];
+    }
+
+    // Product & service listing images: public read, owner-scoped validated upload (max 5 MB)
+    match /listings/{userId}/{listingId}/{fileName} {
+      allow read: if true;
+      allow write: if isSignedIn()
+        && request.auth.uid == userId
+        && request.resource != null
+        && request.resource.size <= 5 * 1024 * 1024
+        && isValidImageType();
+      allow delete: if isSignedIn()
+        && (request.auth.uid == userId || request.auth.token.admin == true);
+    }
+
+    // User profile pictures: public read for seller cards, owner-scoped validated upload (max 2 MB)
+    match /profiles/{userId}/{fileName} {
+      allow read: if true;
+      allow write: if isSignedIn()
+        && request.auth.uid == userId
+        && request.resource != null
+        && request.resource.size <= 2 * 1024 * 1024
+        && isValidImageType();
+      allow delete: if isSignedIn()
+        && (request.auth.uid == userId || request.auth.token.admin == true);
+    }
+
+    // Deny all other storage paths by default
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

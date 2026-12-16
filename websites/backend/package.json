@@ -1,0 +1,23 @@
+{
+  "name": "muksafal-backend",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Node.js + Express.js + Firebase Admin SDK REST API for MUKSAFAL Agric & Trading Open Agricultural Marketplace",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "test": "node --test src/**/*.test.js",
+    "seed:categories": "node src/scripts/seedCategories.js",
+    "admin:claim": "node src/scripts/setAdminClaim.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.5.0",
+    "express": "^5.1.0",
+    "express-rate-limit": "^7.5.0",
+    "firebase-admin": "^13.4.0",
+    "helmet": "^8.1.0",
+    "zod": "^3.25.0"
+  }
+}
